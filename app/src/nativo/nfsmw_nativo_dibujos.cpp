@@ -1197,6 +1197,10 @@ REXCVAR_DEFINE_BOOL(fh2_nativo_diag_luces, false, "FH2",
 REXCVAR_DECLARE(double, fh2_mundo_grama);  // app/src/fh2_mundo.cpp
 REXCVAR_DECLARE(double, fh2_mundo_multidao);
 #endif
+REXCVAR_DEFINE_BOOL(fh2_nativo_profundidad_previa, true, "FH2",
+                    "Native renderer: draw the depth-only pass that the game renders before the scene (1280 wide, no "
+                    "MSAA). Off: about a fifth fewer draws; what reads that depth sees nothing in front")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(fh2_nativo_diag_elementos, false, "FH2",
                     "Native renderer (debug): log each declared vertex element's fetch as the D3D patched it (format, "
                     "stride, offset, swizzle), once per vertex shader");
@@ -2747,6 +2751,7 @@ class DibujosVulkanImpl final : public DibujosVulkan {
 #if defined(FH2_RECOMP)
     fh2_vegetacion_ = float(REXCVAR_GET(fh2_mundo_grama));
     fh2_sin_multidao_ = REXCVAR_GET(fh2_mundo_multidao) <= 0;
+    fh2_sin_profundidad_previa_ = !REXCVAR_GET(fh2_nativo_profundidad_previa);
 #endif
     const auto& propiedades = dispositivo_->properties();
     const std::pair<bool, const char*> requisitos[] = {
@@ -2900,6 +2905,13 @@ class DibujosVulkanImpl final : public DibujosVulkan {
     }
     // fh2_mundo_multidao = 0: no crowd (21 % fewer draws in the festival on the PC).
     if (fh2_sin_multidao_ && p.vs->fh2_multidao) {
+      return Fh2DiagSalida(p, __LINE__, true);
+    }
+    // fh2_nativo_profundidad_previa = false: the depth-only pass before the scene (653 of 3040 draws at a race
+    // start). It has no colour, writes depth and goes to a 1280-wide surface without MSAA; the shadow map is 1040
+    // wide and the scene has MSAA.
+    if (fh2_sin_profundidad_previa_ && r[gr::XE_GPU_REG_RB_COLOR_MASK] == 0 &&
+        (r[gr::XE_GPU_REG_RB_SURFACE_INFO] & 0x33FFF) == 1280 && (r[gr::XE_GPU_REG_RB_DEPTHCONTROL] & 0x6) == 0x6) {
       return Fh2DiagSalida(p, __LINE__, true);
     }
 #endif
@@ -16308,6 +16320,7 @@ class DibujosVulkanImpl final : public DibujosVulkan {
   // fh2_mundo_grama (app/src/fh2_mundo.cpp): the procedural vegetation's fade distances times this; 0 = none drawn.
   float fh2_vegetacion_ = 1.0f;
   bool fh2_sin_multidao_ = false;  // fh2_mundo_multidao = 0: the crowd's draws are skipped
+  bool fh2_sin_profundidad_previa_ = false;  // fh2_nativo_profundidad_previa = false
   std::string omitir_vs_texto_;
   std::unordered_set<uint32_t> omitir_vs_;
   bool diag_vertices_repetidos_ = false;
