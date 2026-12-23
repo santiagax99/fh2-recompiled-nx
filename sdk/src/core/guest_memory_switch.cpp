@@ -362,7 +362,21 @@ uint8_t* RexGmInit(size_t size) {
     if (s.base) return s.base;
 
     virtmemLock();
-    s.base = static_cast<uint8_t*>(virtmemFindAslr(size, kBlockSize));
+    /*
+     * Keep the window away from the kernel map region (64 GB on a 39-bit address space; it holds this
+     * thread's TLS page). The kernel puts new thread-local pages at random free pages of it, whatever libnx
+     * has reserved, and a chunk that covers one can never enter its view: 2 of 35 launches of FH1 died of it.
+     * If no such slot turns up, the last candidate is kept, as before.
+     */
+    constexpr uint64_t kKernelMapSpan = 0x1000000000ull;
+    const uint64_t tls = reinterpret_cast<uint64_t>(armGetTls());
+    for (int attempt = 0; attempt < 64; attempt++) {
+        uint8_t* slice = static_cast<uint8_t*>(virtmemFindAslr(size, kBlockSize));
+        if (!slice) break;
+        s.base = slice;
+        const uint64_t lo = reinterpret_cast<uint64_t>(slice);
+        if (lo >= tls + kKernelMapSpan || lo + size + kKernelMapSpan <= tls) break;
+    }
     if (s.base) s.reservation = virtmemAddReservation(s.base, size);
     virtmemUnlock();
 
