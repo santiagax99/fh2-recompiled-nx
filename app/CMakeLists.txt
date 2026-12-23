@@ -97,6 +97,14 @@ if(REXGLUE_PLATFORM_SWITCH)
             endif()
         endforeach()
     endif()
+    # Guest accesses stay one instruction each, of the guest's own size: the fault handler (sdk/src/core/rex_decode.h)
+    # emulates single accesses, and a merged one could straddle two watched pages or become a memcpy over them.
+    foreach(alvo fh2_recomp ${REXGLUE_DLL_MODULE_TARGETS})
+        if(TARGET ${alvo})
+            target_compile_options(${alvo} PRIVATE -fno-tree-vectorize -fno-store-merging
+                                                   -fno-tree-loop-distribute-patterns)
+        endif()
+    endforeach()
     # The translated code without FPCR writes at its VMX/FPU switches (rex/ppc/context.h): VMX keeps denormals.
     option(FH2_SWITCH_SEM_TROCA_FLUSH "Switch: no FP flush-mode switches in the translated code" ON)
     if(FH2_SWITCH_SEM_TROCA_FLUSH)

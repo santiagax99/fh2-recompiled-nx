@@ -5,6 +5,7 @@ set(CODEGEN_CORE_SOURCES
     codegen.cpp
     codegen_flags.cpp
     analyze.cpp
+    body_blocks.cpp
     code_emitter.cpp
     decoded_binary.cpp
     codegen_writer.cpp
@@ -13,7 +14,9 @@ set(CODEGEN_CORE_SOURCES
     config.cpp
     function_graph.cpp
     function_scanner.cpp
+    loop_accesses.cpp
     sig_scanner.cpp
+    single_floats.cpp
     vtable_scanner.cpp
     binary_view.cpp
     instruction_dispatch.cpp

@@ -12,6 +12,8 @@
 #include "ppc/disasm.h"
 #include "builders/builder_context.h"
 #include "builders.h"
+#include "loop_accesses.h"
+#include "single_floats.h"
 
 #include <algorithm>
 #include <cassert>
@@ -602,6 +604,9 @@ std::string FunctionNode::emitCpp(const EmitContext& ctx) const {
       ++data;
     }
   }
+
+  MarkLoopAccesses(body);
+  NarrowSingles(body);
 
   // --- Close function body (or SEH try block) ---
   bool generateSeh = sehInfo && !sehInfo->scopes.empty() && ctx.config.generateExceptionHandlers;

@@ -142,17 +142,57 @@ extern PPCFuncMapping PPCFuncMappings[];
 
 #define REX_RAW_ADDR(x) (base + (u32)(x) + REX_PHYS_HOST_OFFSET(x))
 
-#define REX_LOAD_U8(x) (*(volatile u8*)(base + (u32)(x) + REX_PHYS_HOST_OFFSET(x)))
-#define REX_LOAD_U16(x) __builtin_bswap16(*(volatile u16*)(base + (u32)(x) + REX_PHYS_HOST_OFFSET(x)))
-#define REX_LOAD_U32(x) __builtin_bswap32(*(volatile u32*)(base + (u32)(x) + REX_PHYS_HOST_OFFSET(x)))
-#define REX_LOAD_U64(x) __builtin_bswap64(*(volatile u64*)(base + (u32)(x) + REX_PHYS_HOST_OFFSET(x)))
+// Plain accesses, not volatile: GCC writes every guest register back to ctx around a volatile one. The _L forms are for
+// accesses the compiler could move out of a loop (src/codegen/loop_accesses.h): it cannot follow their address.
+#if defined(__GNUC__) && !REX_PLATFORM_WIN32 && !REX_PLATFORM_MAC
+using REX_GUEST_U8 __attribute__((may_alias)) = u8;
+using REX_GUEST_U16 __attribute__((may_alias)) = u16;
+using REX_GUEST_U32 __attribute__((may_alias)) = u32;
+using REX_GUEST_U64 __attribute__((may_alias)) = u64;
+#define REX_LOOP_ADDR(x)                      \
+  __extension__({                             \
+    u32 _loop_addr = (u32)(x);                \
+    __asm__ volatile("" : "+r"(_loop_addr));  \
+    _loop_addr;                               \
+  })
+#define REX_LOOP_CALL() __asm__ volatile("" : : : "memory")
+#else
+using REX_GUEST_U8 = volatile u8;
+using REX_GUEST_U16 = volatile u16;
+using REX_GUEST_U32 = volatile u32;
+using REX_GUEST_U64 = volatile u64;
+#define REX_LOOP_ADDR(x) (x)
+#define REX_LOOP_CALL() ((void)0)
+#endif
+
+// fmuls on float copies (src/codegen/single_floats.h). GCC would fuse the product with an addition that follows it, which
+// rounds once where the guest rounds twice.
+#if defined(__GNUC__) && !defined(__clang__)
+#define REX_FMULS(a, b) __builtin_assoc_barrier((a) * (b))
+#else
+#define REX_FMULS(a, b) ((a) * (b))
+#endif
+
+#define REX_LOAD_U8_L(x) REX_LOAD_U8(REX_LOOP_ADDR(x))
+#define REX_LOAD_U16_L(x) REX_LOAD_U16(REX_LOOP_ADDR(x))
+#define REX_LOAD_U32_L(x) REX_LOAD_U32(REX_LOOP_ADDR(x))
+#define REX_LOAD_U64_L(x) REX_LOAD_U64(REX_LOOP_ADDR(x))
+#define REX_STORE_U8_L(x, y) REX_STORE_U8(REX_LOOP_ADDR(x), y)
+#define REX_STORE_U16_L(x, y) REX_STORE_U16(REX_LOOP_ADDR(x), y)
+#define REX_STORE_U32_L(x, y) REX_STORE_U32(REX_LOOP_ADDR(x), y)
+#define REX_STORE_U64_L(x, y) REX_STORE_U64(REX_LOOP_ADDR(x), y)
+
+#define REX_LOAD_U8(x) (*(REX_GUEST_U8*)(base + (u32)(x) + REX_PHYS_HOST_OFFSET(x)))
+#define REX_LOAD_U16(x) __builtin_bswap16(*(REX_GUEST_U16*)(base + (u32)(x) + REX_PHYS_HOST_OFFSET(x)))
+#define REX_LOAD_U32(x) __builtin_bswap32(*(REX_GUEST_U32*)(base + (u32)(x) + REX_PHYS_HOST_OFFSET(x)))
+#define REX_LOAD_U64(x) __builtin_bswap64(*(REX_GUEST_U64*)(base + (u32)(x) + REX_PHYS_HOST_OFFSET(x)))
 #define REX_LOAD_STRING(x, len) \
   std::string_view(reinterpret_cast<const char*>(base + (u32)(x) + REX_PHYS_HOST_OFFSET(x)), (len))
 
-#define REX_STORE_U8(x, y)  (*(volatile u8*)(base + (u32)(x) + REX_PHYS_HOST_OFFSET(x)) = (y))
-#define REX_STORE_U16(x, y) (*(volatile u16*)(base + (u32)(x) + REX_PHYS_HOST_OFFSET(x)) = __builtin_bswap16(y))
-#define REX_STORE_U32(x, y) (*(volatile u32*)(base + (u32)(x) + REX_PHYS_HOST_OFFSET(x)) = __builtin_bswap32(y))
-#define REX_STORE_U64(x, y) (*(volatile u64*)(base + (u32)(x) + REX_PHYS_HOST_OFFSET(x)) = __builtin_bswap64(y))
+#define REX_STORE_U8(x, y)  (*(REX_GUEST_U8*)(base + (u32)(x) + REX_PHYS_HOST_OFFSET(x)) = (y))
+#define REX_STORE_U16(x, y) (*(REX_GUEST_U16*)(base + (u32)(x) + REX_PHYS_HOST_OFFSET(x)) = __builtin_bswap16(y))
+#define REX_STORE_U32(x, y) (*(REX_GUEST_U32*)(base + (u32)(x) + REX_PHYS_HOST_OFFSET(x)) = __builtin_bswap32(y))
+#define REX_STORE_U64(x, y) (*(REX_GUEST_U64*)(base + (u32)(x) + REX_PHYS_HOST_OFFSET(x)) = __builtin_bswap64(y))
 
 #define REX_MEMORY_SIZE 0x100000000ull
 

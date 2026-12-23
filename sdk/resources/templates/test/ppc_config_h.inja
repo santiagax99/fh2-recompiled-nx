@@ -93,6 +93,17 @@
 #define REX_STORE_U32(x, y) (*(volatile u32*)(base + (u32)(x) + REX_PHYS_HOST_OFFSET(x)) = __builtin_bswap32(y))
 #define REX_STORE_U64(x, y) (*(volatile u64*)(base + (u32)(x) + REX_PHYS_HOST_OFFSET(x)) = __builtin_bswap64(y))
 
+#define REX_LOAD_U8_L REX_LOAD_U8
+#define REX_LOAD_U16_L REX_LOAD_U16
+#define REX_LOAD_U32_L REX_LOAD_U32
+#define REX_LOAD_U64_L REX_LOAD_U64
+#define REX_STORE_U8_L REX_STORE_U8
+#define REX_STORE_U16_L REX_STORE_U16
+#define REX_STORE_U32_L REX_STORE_U32
+#define REX_STORE_U64_L REX_STORE_U64
+#define REX_LOOP_CALL() ((void)0)
+#define REX_FMULS(a, b) ((a) * (b))
+
 #define REX_MEMORY_SIZE 0x100000000ull
 
 //=============================================================================
