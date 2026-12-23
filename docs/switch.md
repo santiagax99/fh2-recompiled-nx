@@ -122,8 +122,8 @@ and no converted sound.
    It writes `app/out/release/fh2-recompiled-nx-<version>.zip` with a folder `fh2/`, so a player extracts it into
    `sdmc:/switch/`. The version comes from the NRO. The tool stops if the NRO holds the path of your home folder. It prints the SHA-256 of the
    zip and the edition of the game in `assets/game_root`.
-5. Write the edition into the release notes. The program only works with the files of that edition. Say also if players must
-   make the shader library again: they must when `tools/xenos/` or the shader code in `app/src/nativo` changed.
+5. Write the edition into the release notes, and say which editions somebody tested. See
+   [Editions](game-files.md#editions). Say also if players must make the shader library again: they must when `tools/xenos/` or the shader code in `app/src/nativo` changed.
 
 The NRO contains the game's program code in translated form, as the APK of upstream does. Decide if you want to publish that
 before you upload it.

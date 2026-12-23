@@ -31,7 +31,8 @@ Work in progress. The game starts, you can drive in free roam and race, with sou
 ## What you need
 
 - **Your own copy of the game:** Forza Horizon 2 for Xbox 360, title ID `4D530AA4`, as an ISO or as its extracted files.
-  The program only works with the edition that it was built from. See [Editions](docs/game-files.md#editions).
+  We tested version 0.0.0.6. The USA edition (0.0.0.12) should work too, but nobody tested it on the Switch. See
+  [Editions](docs/game-files.md#editions).
 - **A Switch that runs homebrew** (Atmosphère).
 - **A start with title takeover.** Hold R while you start any game, then choose FH2 Recompiled in the homebrew menu. Album
   (applet) mode does not have enough memory.

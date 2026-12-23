@@ -44,14 +44,18 @@ of 3729 shaders a Linux run showed a correct picture in free roam. We did not te
 
 ## Editions
 
-The program holds code that was made from one edition of `default.xex`. It must run with the files of the same edition.
+The program holds code that was made from one edition of `default.xex`. We know two editions. Their program code is very
+probably the same, so a program made from one should run with the files of the other. Nobody tested that yet.
 
 | Edition | SHA-256 of `default.xex` | State |
 |---|---|---|
 | version 0.0.0.6, media ID `15E4FA3D` | `dbbe28a8023b1a39dd9adbbc3cf38ec0d5dc26d85aeef056a6005ad17bbbd684` | all console tests of this port used it |
 | USA, version 0.0.0.12, media ID `7C7779D1` | `516b04d7c69313cc581062e44030af3636f689e7f09eed1a709e4319f031feb7` | the upstream project uses it. Not tested on the console. |
 
-Both have the title ID `4D530AA4`. All addresses that this project hooks are function starts in both.
+Both have the title ID `4D530AA4`, the same entry points and the same image sizes. The files `app/overrides*.toml` hold
+instructions and pointers that the upstream project recorded from the USA edition. We compared them with version 0.0.0.6:
+all 629 instructions and all 57 pointers are the same, at the same addresses, in all three program files. This is a
+sample and not the whole code.
 
 ## The preparation tool
 
