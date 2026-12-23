@@ -532,8 +532,8 @@ bool InGuestWindow(uint64_t addr) {
 
 /*
  * Emulates the access of the instruction at PC by reading or writing through the shadow, and
- * advances the PC. Returns false if it could not: unrecognized instruction, no backing, or an
- * access that crosses into another backing chunk (the shadow is not contiguous across chunks, so it
+ * advances the PC. Returns false if it could not: unrecognized instruction, no backing, or a
+ * write that crosses into another backing chunk (the shadow is not contiguous across chunks, so it
  * cannot be emulated in one go).
  */
 bool EmulateViaShadow(ThreadExceptionDump* ctx) {
@@ -546,7 +546,17 @@ bool EmulateViaShadow(ThreadExceptionDump* ctx) {
   void* ini = RexGmShadowFor(acc.address);
   void* fin = RexGmShadowFor(acc.address + total - 1);
   if (!ini || !fin || static_cast<uint8_t*>(fin) != static_cast<uint8_t*>(ini) + total - 1) {
-    return false;
+    if (!ini || !fin || acc.kind != REX_ACC_LOAD) {
+      return false;
+    }
+    // A load over two chunks (an LDP of two guest words): gathered byte by byte.
+    uint8_t leido[32];
+    for (size_t i = 0; i < total; ++i) {
+      leido[i] = *static_cast<const uint8_t*>(RexGmShadowFor(acc.address + i));
+    }
+    RexEmulateAccess(ctx, &acc, leido);
+    ctx->pc.x += 4;
+    return true;
   }
   RexEmulateAccess(ctx, &acc, ini);
   ctx->pc.x += 4;
