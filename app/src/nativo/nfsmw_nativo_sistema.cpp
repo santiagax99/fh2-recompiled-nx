@@ -3580,6 +3580,13 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
       while (primera < tamano && primera < via->host.size() && via->host[primera] == microcodigo_[primera]) {
         ++primera;
       }
+#if defined(FH2_RECOMP)
+      if (primera == tamano && via->host.size() == tamano && !via->entrada && entrada) {
+        // FH2: stored before the game created its VS object; the regular path knows it now. Not a cache error.
+        via->entrada = entrada;
+        via->generacion = ++generaciones_microcodigo_;
+      }
+#endif
       if (primera != tamano || via->host.size() != tamano || via->entrada != entrada) {
         ApagarInmediato("un acierto de la cache no da lo mismo que el camino de siempre", tipo, tamano, firma, primera,
                         via->entrada, entrada);
