@@ -296,6 +296,26 @@ REXCVAR_DEFINE_BOOL(fh2_nativo_cache_buscas, true, "FH2",
 REXCVAR_DEFINE_BOOL(fh2_nativo_constantes_por_contenido, true, "FH2",
                     "Native renderer: reuse an identical VS/PS constant block already uploaded in this submission")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+// The declared vertex elements' words (format, flags, stride, offset, swizzle) of a draw whose vertex shader fetches
+// them directly (fh2BuscaElemento) go into its pipeline as specialization constants (ids 16-111) instead of being read
+// from the shared constants, so the driver folds the format switch. Needs a shader library made with them.
+REXCVAR_DEFINE_BOOL(fh2_nativo_formatos_constantes, true, "FH2",
+                    "Native renderer: vertex element formats of direct fetches as pipeline specialization constants")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+// Every translated vertex shader writes 22 outputs and the pixel shaders read 0 to 9 of them. NVK does not remove
+// unread outputs between stages, so each vertex paid for all of them, also in the depth passes without a pixel shader.
+REXCVAR_DEFINE_BOOL(fh2_nativo_podar_salidas, true, "FH2",
+                    "Native renderer: vertex shaders without the outputs that the pipeline's pixel shader does not read")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+// remapInput decoded the component order of each vertex input from the shared constants for each vertex, with branches:
+// 870 of the 880 instructions of a depth pass shader were not its position.
+REXCVAR_DEFINE_BOOL(fh2_nativo_plegar_remapeos, true, "FH2",
+                    "Native renderer: component order of the vertex inputs as constants in the vertex shader module")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_STRING(fh2_nativo_volcar_dibujos, "", "FH2",
+                      "Debug: existing folder for draws.csv (draws, indices and vertices per pipeline in the last 20 s) "
+                      "and each pipeline's vertex SPIR-V with its specialization values")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(fh2_nativo_cache_buscas_comprobar, false, "FH2",
                     "Native renderer (measurement): fingerprint each fetch cache hit against the guest data and count "
                     "the mismatches (they miss and copy as usual)")
@@ -1387,7 +1407,8 @@ constexpr const char* kFicheroListaVieja = "nfsmw_nativo_pipelines_lista.bin";
 // The pipeline prewarm list. It holds no game data: state keys, formats and fingerprints. A header of four
 // uint32 ("NFPL", version, record size and record count) followed by the records (RegistroPipeline).
 constexpr uint32_t kMagiaListaPipelines = 0x4C50464Eu;  // "NFPL" en little-endian
-constexpr uint32_t kVersionListaPipelines = 1;
+// 2: the records carry the element words (RegistroPipeline). 3: also the input remaps.
+constexpr uint32_t kVersionListaPipelines = 3;
 constexpr size_t kCabeceraLista = 4 * sizeof(uint32_t);
 constexpr size_t kMaxRegistrosLista = 4096;
 // 296 bytes: NFSMW's shader_common.h (g_NdcScale at +280 and g_NdcOffset at +288).
@@ -2249,9 +2270,11 @@ struct EntradaVertices {
 #endif
 };
 
-// Copy of the SPIR-V without the writes to the color targets (output variables with Location 0..3).
+// Copy of the SPIR-V without the writes to the color targets (output variables with Location 0..3), or to every output
+// location whose bit is not in "mantenidas" (a vertex shader without the outputs its pixel shader does not read).
 // Returns empty if the module cannot be walked or there was nothing to remove.
-std::vector<uint32_t> PodarEscriturasDeColor(const std::vector<uint32_t>& spirv, uint32_t& quitadas) {
+std::vector<uint32_t> PodarEscriturasDeColor(const std::vector<uint32_t>& spirv, uint32_t& quitadas,
+                                             uint32_t mantenidas = ~0xFu) {
   constexpr uint32_t kMagia = 0x07230203u;
   constexpr uint32_t kOpEntryPoint = 15, kOpDecorate = 71, kOpVariable = 59, kOpStore = 62;
   constexpr uint32_t kOpAccessChain = 65, kOpInBoundsAccessChain = 66;
@@ -2273,7 +2296,8 @@ std::vector<uint32_t> PodarEscriturasDeColor(const std::vector<uint32_t>& spirv,
     if (codigo == kOpDecorate && palabras >= 3) {
       const uint32_t objetivo = spirv[i + 1];
       const uint32_t decoracion = spirv[i + 2];
-      if (decoracion == kDecoracionLocation && palabras >= 4 && spirv[i + 3] <= 3) {
+      if (decoracion == kDecoracionLocation && palabras >= 4 && spirv[i + 3] < 32 &&
+          !((mantenidas >> spirv[i + 3]) & 1)) {
         con_location.insert(objetivo);
       } else if (decoracion == kDecoracionBuiltIn ||
                  (decoracion == kDecoracionIndex && palabras >= 4 && spirv[i + 3] != 0)) {
@@ -2321,6 +2345,87 @@ std::vector<uint32_t> PodarEscriturasDeColor(const std::vector<uint32_t>& spirv,
   (void)kOpEntryPoint;
   return quitadas ? salida : std::vector<uint32_t>();
 }
+
+#if defined(FH2_RECOMP)
+// Copy of a vertex SPIR-V with the input remaps (g_InputRemap, words 74-89 and 122-127 of the shared block) and
+// g_SwappedTexcoords (word 65, always 0) as constants, so the driver folds remapInput and tfetchTexcoord. Each load of
+// one of those words (OpLoad of an access chain [0][vector][component] into set 4 binding 2) becomes an OpCopyObject
+// of a new constant. Returns empty if the module cannot be walked or reads none of them.
+std::vector<uint32_t> Fh2PlegarRemapeos(const std::vector<uint32_t>& spirv, const std::array<uint32_t, 22>& remapeos) {
+  constexpr uint32_t kOpConstant = 43, kOpFunction = 54, kOpLoad = 61, kOpAccessChain = 65, kOpInBoundsAccessChain = 66;
+  constexpr uint32_t kOpDecorate = 71, kOpCopyObject = 83, kBinding = 33, kDescriptorSet = 34;
+  if (spirv.size() < 5 || spirv[0] != 0x07230203u) {
+    return {};
+  }
+  std::unordered_map<uint32_t, uint32_t> conjunto, enlace, constantes, palabra_de;  // by id
+  std::map<std::pair<uint32_t, uint32_t>, uint32_t> nuevas;                         // (type, value) -> id
+  std::vector<uint32_t> declaradas;
+  std::vector<uint32_t> salida = spirv;
+  uint32_t siguiente = spirv[3];
+  size_t primera_funcion = 0;
+  for (size_t i = 5; i < spirv.size();) {
+    const uint32_t palabras = spirv[i] >> 16;
+    const uint32_t codigo = spirv[i] & 0xFFFF;
+    if (palabras == 0 || i + palabras > spirv.size()) {
+      return {};
+    }
+    if (codigo == kOpDecorate && palabras == 4 && spirv[i + 2] == kDescriptorSet) {
+      conjunto[spirv[i + 1]] = spirv[i + 3];
+    } else if (codigo == kOpDecorate && palabras == 4 && spirv[i + 2] == kBinding) {
+      enlace[spirv[i + 1]] = spirv[i + 3];
+    } else if (codigo == kOpConstant && palabras == 4) {
+      constantes[spirv[i + 2]] = spirv[i + 3];
+    } else if (codigo == kOpFunction && !primera_funcion) {
+      primera_funcion = i;
+    } else if ((codigo == kOpAccessChain || codigo == kOpInBoundsAccessChain) && palabras == 7) {
+      const auto s = conjunto.find(spirv[i + 3]);
+      const auto b = enlace.find(spirv[i + 3]);
+      const auto vector = constantes.find(spirv[i + 5]);
+      const auto componente = constantes.find(spirv[i + 6]);
+      if (s != conjunto.end() && s->second == 4 && b != enlace.end() && b->second == 2 && vector != constantes.end() &&
+          componente != constantes.end()) {
+        palabra_de[spirv[i + 2]] = vector->second * 4 + componente->second;
+      }
+    } else if (codigo == kOpLoad && palabras == 4) {
+      if (const auto it = palabra_de.find(spirv[i + 3]); it != palabra_de.end()) {
+        const uint32_t n = it->second;
+        const bool baja = n >= 74 && n < 90;
+        const bool alta = n >= kPalabraRemapeosAltos && n < kPalabraRemapeosAltos + 6;
+        if (n == 65 || baja || alta) {
+          const uint32_t valor = n == 65 ? 0u : remapeos[baja ? n - 74 : 16 + n - kPalabraRemapeosAltos];
+          const auto [c, nueva] = nuevas.try_emplace({spirv[i + 1], valor}, siguiente);
+          if (nueva) {
+            ++siguiente;
+            declaradas.insert(declaradas.end(), {(4u << 16) | kOpConstant, spirv[i + 1], c->second, valor});
+          }
+          salida[i] = (4u << 16) | kOpCopyObject;
+          salida[i + 3] = c->second;
+        }
+      }
+    }
+    i += palabras;
+  }
+  if (declaradas.empty() || !primera_funcion) {
+    return {};
+  }
+  salida[3] = siguiente;
+  salida.insert(salida.begin() + ptrdiff_t(primera_funcion), declaradas.begin(), declaradas.end());
+  return salida;
+}
+
+// The vertex SPIR-V of a pipeline: without the outputs its pixel shader does not read and with its input remaps
+// folded. Empty if it is the library's module as is.
+std::vector<uint32_t> Fh2SpirvVertices(const std::vector<uint32_t>& original, uint32_t leidas,
+                                       const std::array<uint32_t, 22>& remapeos, uint32_t& quitadas) {
+  static const bool plegar = REXCVAR_GET(fh2_nativo_plegar_remapeos);
+  std::vector<uint32_t> podado = PodarEscriturasDeColor(original, quitadas, leidas);
+  if (!plegar) {
+    return podado;
+  }
+  std::vector<uint32_t> plegado = Fh2PlegarRemapeos(podado.empty() ? original : podado, remapeos);
+  return plegado.empty() ? podado : plegado;
+}
+#endif
 
 /*
  * The same module, but declaring OpExecutionMode EarlyFragmentTests.
@@ -2414,9 +2519,21 @@ struct ClavePipeline {
   // padding (hashed and compared byte by byte, like the rellenos above).
   uint32_t muestras = 0;
   uint32_t muestras_reserva = 0;
+  // fh2_nativo_formatos_constantes: fingerprint of the 96 element words (Fh2IdElementos) the vertex stage is
+  // specialized with; 0 = none (the shader reads them from the shared constants).
+  uint64_t elementos = 0;
 };
 static_assert(std::has_unique_object_representations_v<ClavePipeline>,
               "ClavePipeline no puede tener relleno implicito: se hashea y se compara byte a byte");
+
+// The element words of a pipeline (ClavePipeline::elementos): per ordinal 0-31 word 0 and word 1 (words 0-63, as
+// FH2_COMPARTIDA_ELEMENTOS lays them out), then the 32 swizzles (words 64-95). Specialization ids: 16 + n, 48 + n and
+// 80 + n for the three groups of shader_common.h.
+constexpr uint32_t kPalabrasElementosFh2 = 96;
+static uint64_t Fh2IdElementos(const uint32_t* palabras) {
+  const uint64_t h = XXH3_64bits(palabras, kPalabrasElementosFh2 * sizeof(uint32_t));
+  return h ? h : 1;  // 0 means "no words"
+}
 
 /*
  * One pipeline of the prewarm list (nfsmw_nativo_pipelines_precalentar).
@@ -2444,6 +2561,8 @@ struct RegistroPipeline {
   uint32_t n_enlaces = 0;
   AtributoRegistro atributos[kMaxAtributos] = {};
   uint32_t zancadas[kMaxEnlaces] = {};
+  uint32_t palabras_elementos[kPalabrasElementosFh2] = {};  // only read when clave.elementos != 0
+  uint32_t remapeos[22] = {};  // EntradaVertices::remapeos, folded into the vertex module (Fh2SpirvVertices)
 };
 static_assert(std::has_unique_object_representations_v<RegistroPipeline>,
               "RegistroPipeline se guarda en disco byte a byte: sin relleno implicito");
@@ -2547,6 +2666,13 @@ class DibujosVulkanImpl final : public DibujosVulkan {
         dfn_.vkDestroyShaderModule(device_, modulo, nullptr);
       }
     }
+#if defined(FH2_RECOMP)
+    for (auto& [clave, modulo] : fh2_modulos_vs_) {
+      if (modulo != VK_NULL_HANDLE) {
+        dfn_.vkDestroyShaderModule(device_, modulo, nullptr);
+      }
+    }
+#endif
     for (auto& [entrada, modulo] : modulos_z_temprana_) {
       if (modulo != VK_NULL_HANDLE) {
         dfn_.vkDestroyShaderModule(device_, modulo, nullptr);
@@ -4105,6 +4231,7 @@ class DibujosVulkanImpl final : public DibujosVulkan {
                                    .count());
     }
 #if defined(FH2_RECOMP)
+    uint64_t fh2_elementos_id = 0;  // ClavePipeline::elementos of this draw
     if (p.vs && p.vs->fh2_buscas) {
       constexpr uint32_t kBuscas = 640 / 4, kElementos = 896 / 4;  // FH2_COMPARTIDA_BUSCAS / _ELEMENTOS
       for (uint32_t k = 0; k < 8; ++k) {
@@ -4240,6 +4367,10 @@ class DibujosVulkanImpl final : public DibujosVulkan {
                       "swizzle {} (instruccion {})", p.vs->numero, e, constante, (d1 >> 16) & 0x3F, banderas,
                       int32_t(d1 << 2) >> 26, d2 & 0xFF, int32_t(d2 << 1) >> 9, swz, p.vs->elementos[e].instruccion);
         }
+      }
+      static const bool formatos_constantes = REXCVAR_GET(fh2_nativo_formatos_constantes);  // init only
+      if (formatos_constantes && p.vs->fh2_elementos_spec) {
+        fh2_elementos_id = Fh2ElementosDeCompartidas(compartidas + kElementos, compartidas + kPalabraFh2Swizzles);
       }
     }
 #endif
@@ -4696,6 +4827,7 @@ class DibujosVulkanImpl final : public DibujosVulkan {
     clave.especializacion = especializacion;
 #if defined(FH2_RECOMP)
     clave.relleno = entrada->fh2_entradas_1011;
+    clave.elementos = fh2_elementos_id;
     // fh2_nativo_msaa: the pass's sample count (0 = one sample). Pipelines only match passes with the same
     // count; the old prewarm list is cleanly rejected by its record-size check and rewarmed.
     clave.muestras = muestras_pase_;
@@ -5265,6 +5397,11 @@ class DibujosVulkanImpl final : public DibujosVulkan {
     if (consulta_dibujo != UINT32_MAX) {
       contexto_->TerminarEstadisticasDibujo(consulta_dibujo);
     }
+#if defined(FH2_RECOMP)
+    if (fh2_volcar_dibujos_) {
+      Fh2ContarDibujo(pipeline, clave, p, entrada->remapeos, cuenta, vmax - vmin + 1);
+    }
+#endif
     Etapa(6, marca);
     if (cronometrar_) {
       ++sub_muestras_;
@@ -10436,6 +10573,10 @@ class DibujosVulkanImpl final : public DibujosVulkan {
                                   entrada_.atributos.size() * sizeof(AtributoVertices));
     huella = XXH3_64bits_withSeed(entrada_.enlaces.data(),
                                   entrada_.enlaces.size() * sizeof(EnlaceVertices), huella);
+#if defined(FH2_RECOMP)
+    // The pipeline key carries only this fingerprint, and the vertex module has the remaps folded in.
+    huella = XXH3_64bits_withSeed(entrada_.remapeos.data(), sizeof(entrada_.remapeos), huella);
+#endif
     entrada_.huella = huella ^ entrada_.especializacion;
     entrada_valida_ = true;
     return &entrada_;
@@ -13543,6 +13684,92 @@ class DibujosVulkanImpl final : public DibujosVulkan {
     return modulo;
   }
 
+#if defined(FH2_RECOMP)
+  // The output locations a pipeline's vertex shader must write: what its pixel shader reads (none without one). The
+  // bright pass variants are not library shaders: all.
+  static uint32_t Fh2SalidasLeidas(const ClavePipeline& clave, const EntradaShader* ps) {
+    static const bool podar = REXCVAR_GET(fh2_nativo_podar_salidas);
+    if (!podar || (clave.especializacion & (kSpecResplandorNatural | kSpecResplandorSuave))) {
+      return ~0u;
+    }
+    return clave.ps ? ps->fh2_entradas : 0u;
+  }
+
+  // Vertex shader module without the writes to the other locations, one per shader and mask; the normal one if there
+  // is nothing to remove.
+  static uint64_t Fh2ClaveModuloVs(uint32_t numero, uint32_t leidas, const std::array<uint32_t, 22>& remapeos) {
+    return XXH3_64bits_withSeed(remapeos.data(), sizeof(remapeos), (uint64_t(leidas) << 32) | numero);
+  }
+  VkShaderModule Fh2ModuloVs(const EntradaShader& entrada, uint32_t leidas, const std::array<uint32_t, 22>& remapeos) {
+    const uint64_t clave = Fh2ClaveModuloVs(entrada.numero, leidas, remapeos);
+    if (const auto it = fh2_modulos_vs_.find(clave); it != fh2_modulos_vs_.end()) {
+      return it->second != VK_NULL_HANDLE ? it->second : ModuloDe(entrada);
+    }
+    uint32_t quitadas = 0;
+    const std::vector<uint32_t> podado = Fh2SpirvVertices(entrada.shader->spirv, leidas, remapeos, quitadas);
+    VkShaderModule modulo = VK_NULL_HANDLE;
+    if (!podado.empty() && CrearModulo(podado.data(), podado.size() * sizeof(uint32_t), &modulo) != VK_SUCCESS) {
+      modulo = VK_NULL_HANDLE;
+    }
+    fh2_salidas_quitadas_ += quitadas;
+    fh2_modulos_vs_.emplace(clave, modulo);
+    return modulo != VK_NULL_HANDLE ? modulo : ModuloDe(entrada);
+  }
+#endif
+
+#if defined(FH2_RECOMP)
+  // fh2_nativo_volcar_dibujos: draws and vertices per pipeline, and its vertex SPIR-V with the specialization words.
+  struct Fh2Contado {
+    uint32_t vs = 0, ps = 0, topologia = 0, solo_profundidad = 0;
+    uint64_t dibujos = 0, indices = 0, vertices = 0;
+  };
+  void Fh2ContarDibujo(VkPipeline pipeline, const ClavePipeline& clave, const PeticionDibujo& p,
+                       const std::array<uint32_t, 22>& remapeos, uint32_t indices, uint32_t vertices) {
+    const auto [it, nuevo] = fh2_contados_.try_emplace(pipeline);
+    Fh2Contado& c = it->second;
+    if (nuevo) {
+      c.vs = p.vs->numero;
+      c.ps = clave.ps ? p.ps->numero : 0;
+      c.topologia = clave.topologia;
+      c.solo_profundidad = !clave.formatos[0] && !clave.formatos[1] && !clave.formatos[2] && !clave.formatos[3];
+      uint32_t quitadas = 0;
+      std::vector<uint32_t> spirv =
+          Fh2SpirvVertices(p.vs->shader->spirv, Fh2SalidasLeidas(clave, p.ps), remapeos, quitadas);
+      if (spirv.empty()) {
+        spirv.assign(p.vs->shader->spirv.begin(), p.vs->shader->spirv.end());
+      }
+      const std::string base = fmt::format("{}/p{:04}", REXCVAR_GET(fh2_nativo_volcar_dibujos), fh2_contados_.size());
+      std::ofstream(base + ".spv", std::ios::binary)
+          .write(reinterpret_cast<const char*>(spirv.data()), std::streamsize(spirv.size() * sizeof(uint32_t)));
+      std::ofstream spec(base + ".spec");
+      spec << "0=" << clave.especializacion << " 1=" << clave.relleno;
+      if (const auto e = fh2_conjuntos_elementos_.find(clave.elementos);
+          clave.elementos && e != fh2_conjuntos_elementos_.end()) {
+        for (uint32_t n = 0; n < 32; ++n) {
+          spec << ' ' << 16 + n << '=' << e->second[n * 2] << ' ' << 48 + n << '=' << e->second[n * 2 + 1] << ' '
+               << 80 + n << '=' << e->second[64 + n];
+        }
+      }
+      fh2_contados_orden_.push_back(pipeline);
+    }
+    ++c.dibujos;
+    c.indices += indices;
+    c.vertices += vertices;
+  }
+  void Fh2VolcarContados() {
+    std::ofstream csv(REXCVAR_GET(fh2_nativo_volcar_dibujos) + "/draws.csv");
+    csv << "id,vs,ps,topology,depth_only,draws,indices,vertices\n";
+    for (size_t i = 0; i < fh2_contados_orden_.size(); ++i) {
+      Fh2Contado& c = fh2_contados_[fh2_contados_orden_[i]];
+      if (c.dibujos) {
+        csv << fmt::format("p{:04},{},{},{},{},{},{},{}\n", i + 1, c.vs, c.ps, c.topologia, c.solo_profundidad,
+                           c.dibujos, c.indices, c.vertices);
+      }
+      c.dibujos = c.indices = c.vertices = 0;
+    }
+  }
+#endif
+
   // Pixel shader module without the color writes, one per shader. If it cannot be pruned, the normal one
   // is returned: the image is the same, only the saving is lost.
   VkShaderModule ModuloSoloAlfa(const EntradaShader& entrada) {
@@ -13894,7 +14121,7 @@ class DibujosVulkanImpl final : public DibujosVulkan {
     if (cruda.vs != canonica.vs || cruda.ps != canonica.ps || cruda.entrada != canonica.entrada ||
         cruda.topologia != canonica.topologia || cruda.especializacion != canonica.especializacion ||
         cruda.rasterizado != canonica.rasterizado || cruda.relleno != canonica.relleno ||
-        cruda.relleno2 != canonica.relleno2 ||
+        cruda.relleno2 != canonica.relleno2 || cruda.elementos != canonica.elementos ||
         std::memcmp(cruda.formatos, canonica.formatos, sizeof(cruda.formatos)) != 0) {
       campo = "shaders, entrada, topologia, especializacion, rasterizado o formatos";
     } else {
@@ -14476,6 +14703,47 @@ class DibujosVulkanImpl final : public DibujosVulkan {
     }
   }
 
+  /*
+   * fh2_nativo_formatos_constantes. The identifier of the element words a draw has in the shared constants (64 words
+   * of elements and 32 of swizzles), 0 when it should keep reading them from there. Ring only. The words come from
+   * the patched vertex declaration (format, flags, stride, offset, swizzle), so a shader keeps the same set for all
+   * its draws of a mesh kind; the last set is compared first and costs two memcmp. The table keeps each set's words
+   * under its fingerprint (PipelineDe and the prewarm list read them from it); a fingerprint that meets other words,
+   * or a full table, gives 0.
+   */
+  uint64_t Fh2ElementosDeCompartidas(const uint32_t* elementos, const uint32_t* swizzles) {
+    constexpr size_t kBytesElementos = 64 * sizeof(uint32_t), kBytesSwizzles = 32 * sizeof(uint32_t);
+    if (fh2_elementos_ultimo_valido_ && std::memcmp(fh2_elementos_ultimas_.data(), elementos, kBytesElementos) == 0 &&
+        std::memcmp(fh2_elementos_ultimas_.data() + 64, swizzles, kBytesSwizzles) == 0) {
+      return fh2_elementos_ultimo_id_;
+    }
+    std::memcpy(fh2_elementos_ultimas_.data(), elementos, kBytesElementos);
+    std::memcpy(fh2_elementos_ultimas_.data() + 64, swizzles, kBytesSwizzles);
+    fh2_elementos_ultimo_valido_ = true;
+    fh2_elementos_ultimo_id_ = 0;
+    bool alguno = false;  // an element with word 0 set; without one there is nothing to specialize
+    for (uint32_t n = 0; n < 32 && !alguno; ++n) {
+      alguno = elementos[n * 2] != 0;
+    }
+    if (!alguno) {
+      return 0;
+    }
+    const uint64_t id = Fh2IdElementos(fh2_elementos_ultimas_.data());
+    const auto it = fh2_conjuntos_elementos_.find(id);
+    if (it == fh2_conjuntos_elementos_.end()) {
+      if (fh2_conjuntos_elementos_.size() >= kMaxConjuntosElementosFh2) {
+        ++fh2_elementos_tabla_llena_;
+        return 0;
+      }
+      fh2_conjuntos_elementos_.emplace(id, fh2_elementos_ultimas_);
+    } else if (it->second != fh2_elementos_ultimas_) {
+      ++fh2_elementos_colisiones_;
+      return 0;
+    }
+    fh2_elementos_ultimo_id_ = id;
+    return id;
+  }
+
   VkPipeline PipelineDe(const ClavePipeline& clave, const EntradaVertices& entrada,
                         const PeticionDibujo& p) {
     /*
@@ -14521,7 +14789,11 @@ class DibujosVulkanImpl final : public DibujosVulkan {
       Avisar(50, "colision de huellas de pipeline");
       return VK_NULL_HANDLE;
     }
+#if defined(FH2_RECOMP)
+    const VkShaderModule vs = Fh2ModuloVs(*p.vs, Fh2SalidasLeidas(clave, p.ps), entrada.remapeos);
+#else
     const VkShaderModule vs = ModuloDe(*p.vs);
+#endif
     VkShaderModule ps = VK_NULL_HANDLE;
     if (clave.ps && (clave.especializacion & kSpecResplandorNatural)) {
       ps = ModuloVariante(1, kSpirvResplandorEnergia, sizeof(kSpirvResplandorEnergia));
@@ -14542,8 +14814,16 @@ class DibujosVulkanImpl final : public DibujosVulkan {
     // its thread; what surrounds it stays here, as it was.
     uint32_t n_colores = 0;
     VkPipeline pipeline = VK_NULL_HANDLE;
+    const uint32_t* palabras_elementos = nullptr;
+    if (clave.elementos) {
+      if (const auto it = fh2_conjuntos_elementos_.find(clave.elementos); it != fh2_conjuntos_elementos_.end()) {
+        palabras_elementos = it->second.data();
+        ++fh2_pipelines_especializados_;
+      }
+    }
     const auto inicio_creacion = std::chrono::steady_clock::now();
-    if (CrearPipelineVulkan(clave, entrada, vs, ps, pase_rp_, true, pipeline, n_colores) != VK_SUCCESS) {
+    if (CrearPipelineVulkan(clave, entrada, vs, ps, pase_rp_, true, pipeline, n_colores, palabras_elementos) !=
+        VK_SUCCESS) {
       Rechazar(53, "no se pudo crear un pipeline");
       pipeline = VK_NULL_HANDLE;
     } else {
@@ -14581,12 +14861,33 @@ class DibujosVulkanImpl final : public DibujosVulkan {
    */
   VkResult CrearPipelineVulkan(const ClavePipeline& clave, const EntradaVertices& entrada, VkShaderModule vs,
                                VkShaderModule ps, VkRenderPass pase, bool avisar, VkPipeline& pipeline,
-                               uint32_t& n_colores_salida) {
+                               uint32_t& n_colores_salida, const uint32_t* palabras_elementos = nullptr) {
 #if defined(FH2_RECOMP)
     // Constant 1: FH2's k_10_11_11 vertex inputs (EntradaVertices::fh2_entradas_1011, in the key's "relleno").
     const uint32_t valores[2] = {clave.especializacion, clave.relleno};
     const VkSpecializationMapEntry mapas[2] = {{0, 0, sizeof(uint32_t)}, {1, sizeof(uint32_t), sizeof(uint32_t)}};
     const VkSpecializationInfo especializacion{2, mapas, sizeof(valores), valores};
+    // Vertex stage with the element words (ids 16-111, kPalabrasElementosFh2 words: Fh2IdElementos). A module without
+    // those ids ignores the entries.
+    uint32_t valores_vs[2 + kPalabrasElementosFh2];
+    VkSpecializationMapEntry mapas_vs[2 + kPalabrasElementosFh2];
+    VkSpecializationInfo especializacion_vs{};
+    const bool con_elementos = clave.elementos != 0 && palabras_elementos != nullptr;
+    if (con_elementos) {
+      valores_vs[0] = valores[0];
+      valores_vs[1] = valores[1];
+      mapas_vs[0] = mapas[0];
+      mapas_vs[1] = mapas[1];
+      for (uint32_t n = 0; n < 32; ++n) {
+        const uint32_t origen[3] = {n * 2, n * 2 + 1, 64 + n};  // word 0, word 1, swizzle
+        for (uint32_t g = 0; g < 3; ++g) {
+          const uint32_t k = 2 + g * 32 + n;
+          valores_vs[k] = palabras_elementos[origen[g]];
+          mapas_vs[k] = {16 + g * 32 + n, k * uint32_t(sizeof(uint32_t)), sizeof(uint32_t)};
+        }
+      }
+      especializacion_vs = {2 + kPalabrasElementosFh2, mapas_vs, sizeof(valores_vs), valores_vs};
+    }
 #else
     const VkSpecializationMapEntry mapa{0, 0, sizeof(uint32_t)};
     const VkSpecializationInfo especializacion{1, &mapa, sizeof(uint32_t), &clave.especializacion};
@@ -14597,6 +14898,11 @@ class DibujosVulkanImpl final : public DibujosVulkan {
       etapa.pName = "main";
       etapa.pSpecializationInfo = &especializacion;
     }
+#if defined(FH2_RECOMP)
+    if (con_elementos) {
+      etapas[0].pSpecializationInfo = &especializacion_vs;
+    }
+#endif
     etapas[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
     etapas[0].module = vs;
     etapas[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
@@ -14731,6 +15037,9 @@ class DibujosVulkanImpl final : public DibujosVulkan {
         if (r.n_atributos > RegistroPipeline::kMaxAtributos || r.n_enlaces > RegistroPipeline::kMaxEnlaces) {
           continue;
         }
+        if (r.clave.elementos && r.clave.elementos != Fh2IdElementos(r.palabras_elementos)) {
+          continue;  // its words do not match their fingerprint: damaged, it cannot be rebuilt
+        }
         if (indice_lista_.emplace(XXH3_64bits(&r.clave, sizeof(r.clave)), lista_archivo_.size()).second) {
           lista_archivo_.push_back(r);
         }
@@ -14800,8 +15109,18 @@ class DibujosVulkanImpl final : public DibujosVulkan {
     }
     RegistroPipeline r;
     r.clave = clave;
+    if (clave.elementos) {
+      const auto it = fh2_conjuntos_elementos_.find(clave.elementos);
+      if (it == fh2_conjuntos_elementos_.end()) {
+        return;  // no words to save: the record would not rebuild this pipeline
+      }
+      std::copy(it->second.begin(), it->second.end(), r.palabras_elementos);
+    }
     r.huella_vs = p.vs->shader->huella;
     r.huella_ps = clave.ps ? p.ps->shader->huella : 0;
+#if defined(FH2_RECOMP)
+    std::copy(entrada.remapeos.begin(), entrada.remapeos.end(), r.remapeos);
+#endif
     r.n_atributos = uint32_t(entrada.atributos.size());
     for (uint32_t k = 0; k < r.n_atributos; ++k) {
       const AtributoVertices& a = entrada.atributos[k];
@@ -14962,7 +15281,24 @@ class DibujosVulkanImpl final : public DibujosVulkan {
         estado = kListaOtroModo;
         ++otro_modo;
       } else {
+#if defined(FH2_RECOMP)
+        // Fh2ModuloVs: the same module as the ring's, or the driver's cache would not have it.
+        const uint32_t leidas = Fh2SalidasLeidas(r.clave, ps);
+        std::array<uint32_t, 22> remapeos;
+        std::copy(std::begin(r.remapeos), std::end(r.remapeos), remapeos.begin());
+        const uint64_t clave_vs = (uint64_t(1) << 63) | Fh2ClaveModuloVs(vs->numero, leidas, remapeos);
+        auto it_vs = modulos.find(clave_vs);
+        if (it_vs == modulos.end()) {
+          uint32_t quitadas = 0;
+          const std::vector<uint32_t> podado = Fh2SpirvVertices(vs->shader->spirv, leidas, remapeos, quitadas);
+          it_vs = modulos.emplace(clave_vs, podado.empty() ? VK_NULL_HANDLE
+                                                           : crear(podado.data(), podado.size() * sizeof(uint32_t)))
+                      .first;
+        }
+        const VkShaderModule modulo_vs = it_vs->second != VK_NULL_HANDLE ? it_vs->second : normal(*vs);
+#else
         const VkShaderModule modulo_vs = normal(*vs);
+#endif
         const VkShaderModule modulo_ps = r.clave.ps ? pixel(r.clave, *ps) : VK_NULL_HANDLE;
 #if defined(FH2_RECOMP)
         // fh2_nativo_msaa: a pipeline is only compatible with a render pass of its own sample count (and, with
@@ -14994,7 +15330,8 @@ class DibujosVulkanImpl final : public DibujosVulkan {
           uint32_t n_colores = 0;
           const auto t0 = std::chrono::steady_clock::now();
           const VkResult resultado =
-              CrearPipelineVulkan(r.clave, entrada, modulo_vs, modulo_ps, it_pase->second, false, pipeline, n_colores);
+              CrearPipelineVulkan(r.clave, entrada, modulo_vs, modulo_ps, it_pase->second, false, pipeline, n_colores,
+                                  r.clave.elementos ? r.palabras_elementos : nullptr);
           const uint64_t ns = uint64_t(
               std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count());
           if (resultado == VK_SUCCESS && pipeline != VK_NULL_HANDLE) {
@@ -15301,6 +15638,15 @@ class DibujosVulkanImpl final : public DibujosVulkan {
   std::array<bool, 3> modulos_variantes_creados_{};
   int resplandor_anotado_ = 0;
   std::unordered_map<uint64_t, std::pair<ClavePipeline, VkPipeline>> pipelines_;
+  // fh2_nativo_formatos_constantes (ring thread only; the prewarm thread uses the words of its own records).
+  static constexpr size_t kMaxConjuntosElementosFh2 = 256;  // above this, new sets keep the shared constants
+  std::unordered_map<uint64_t, std::array<uint32_t, kPalabrasElementosFh2>> fh2_conjuntos_elementos_;
+  std::array<uint32_t, kPalabrasElementosFh2> fh2_elementos_ultimas_{};  // the last draw's words
+  uint64_t fh2_elementos_ultimo_id_ = 0;
+  bool fh2_elementos_ultimo_valido_ = false;
+  uint64_t fh2_elementos_colisiones_ = 0;
+  uint64_t fh2_elementos_tabla_llena_ = 0;
+  uint64_t fh2_pipelines_especializados_ = 0;
   // One-entry shortcut for PipelineDe (see the comment there).
   ClavePipeline ultima_clave_{};
   VkPipeline ultima_pipeline_ = VK_NULL_HANDLE;
@@ -15636,6 +15982,12 @@ class DibujosVulkanImpl final : public DibujosVulkan {
     REXLOG_INFO("[fh2 nativo] subidas en 10 s (MB): vertices {:.0f} buscas {:.0f} indices {:.0f} constantes VS "
                 "{:.0f} PS {:.0f} compartidas {:.0f} texturas {:.0f}",
                 mb[0], mb[1], mb[2], mb[3], mb[4], mb[5], mb[6]);
+    REXLOG_INFO("[fh2 nativo] element formats as constants: {} distinct word sets, {} specialised pipelines, {} "
+                "fingerprint clashes, {} sets refused (table full)",
+                fh2_conjuntos_elementos_.size(), fh2_pipelines_especializados_, fh2_elementos_colisiones_,
+                fh2_elementos_tabla_llena_);
+    REXLOG_INFO("[fh2 nativo] vertex outputs: {} vertex shader modules, {} unread outputs removed",
+                fh2_modulos_vs_.size(), fh2_salidas_quitadas_);
   }
 
   // fh2_nativo_cache_buscas: its persistent buffer, storage usage (binding 3), of the upload buffer's memory type and
@@ -16282,6 +16634,13 @@ class DibujosVulkanImpl final : public DibujosVulkan {
   std::set<uint64_t> avisos_invtam_resuelta_;  // one trace per size
   bool alternancia_tijera_anotada_ = false;
   std::unordered_map<const EntradaShader*, VkShaderModule> modulos_solo_alfa_;
+#if defined(FH2_RECOMP)
+  std::unordered_map<uint64_t, VkShaderModule> fh2_modulos_vs_;  // (read locations << 32) | shader number
+  const bool fh2_volcar_dibujos_ = !REXCVAR_GET(fh2_nativo_volcar_dibujos).empty();
+  std::unordered_map<VkPipeline, Fh2Contado> fh2_contados_;
+  std::vector<VkPipeline> fh2_contados_orden_;
+  uint64_t fh2_salidas_quitadas_ = 0;
+#endif
   // The same module with OpExecutionMode EarlyFragmentTests (nfsmw_nativo_z_temprana).
   std::unordered_map<const EntradaShader*, VkShaderModule> modulos_z_temprana_;
   uint64_t dibujos_ps_inutil_ = 0;     // no color and a PS that does not discard

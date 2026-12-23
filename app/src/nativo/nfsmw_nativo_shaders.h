@@ -68,10 +68,13 @@ struct EntradaShader {
   // Bytes of its float constant buffer that the SPIR-V reads (16 per register).
   uint32_t constantes_bytes = 256 * 16;
 #if defined(FH2_RECOMP)
-  // From the SPIR-V: the vertex input locations it really declares (bit per location; the translator drops the
-  // inputs that are only read directly), and whether it reads the direct vertex fetch buffer (set 4, binding 3).
+  // From the SPIR-V: the input locations it really declares (bit per location; in a vertex shader the translator drops
+  // the inputs that are only read directly, in a pixel shader they are the interpolators it reads), and whether it reads the direct vertex fetch buffer (set 4, binding 3).
   uint32_t fh2_entradas = 0;
   bool fh2_buscas = false;
+  // Its SPIR-V uses the element word specialization constants (ids 16-111: shader_common.h, g_Fh2P0_N and friends).
+  // False for a library made without them.
+  bool fh2_elementos_spec = false;
   // The procedural vegetation's vertex shaders (PROC_VEGETATION_*, PROC_WORLD_VEGETATION_*): the register of their
   // FadeValues (x and y: the distances in metres between which each plant fades out), for fh2_mundo_grama; -1 in the
   // other shaders.

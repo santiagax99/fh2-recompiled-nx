@@ -18,6 +18,7 @@
 #include <string>
 #include <tuple>
 #include <unordered_map>
+#include <unordered_set>
 
 /*
  * xxHash reads with memcpy (XXH_FORCE_MEMORY_ACCESS 0). With the method it picks for GCC (1) it reads through
@@ -367,6 +368,43 @@ static void AnalizarEntradasFh2(const std::vector<uint32_t>& spirv, uint32_t& en
     if (c != conjunto.end() && b != enlace.end() && c->second == 4 && b->second == 3) buscas = true;
   }
 }
+
+// FH2: whether a vertex shader's SPIR-V uses the element word specialization constants (SpecId 16-111). A decorated
+// constant counts only if its id appears as an operand after the declarations (a module that drops unused ones, or a
+// library made without them, gives false). A literal equal to such an id can give a false positive: it only costs
+// extra pipelines.
+static bool UsaElementosEspecializados(const std::vector<uint32_t>& spirv) {
+  if (spirv.size() < 5 || spirv[0] != 0x07230203u) {
+    return false;
+  }
+  std::unordered_set<uint32_t> ids;
+  for (size_t i = 5; i < spirv.size();) {
+    const uint32_t palabras = spirv[i] >> 16, op = spirv[i] & 0xFFFF;
+    if (palabras == 0 || i + palabras > spirv.size()) {
+      return false;
+    }
+    // OpDecorate <id> SpecId <literal>
+    if (op == 71 && palabras >= 4 && spirv[i + 2] == 1 && spirv[i + 3] >= 16 && spirv[i + 3] <= 111) {
+      ids.insert(spirv[i + 1]);
+    }
+    i += palabras;
+  }
+  if (ids.empty()) {
+    return false;
+  }
+  for (size_t i = 5; i < spirv.size();) {
+    const uint32_t palabras = spirv[i] >> 16, op = spirv[i] & 0xFFFF;
+    if (op != 71 && op != 5 && op != 50) {  // not OpDecorate, OpName or the OpSpecConstant itself
+      for (uint32_t k = 1; k < palabras; ++k) {
+        if (ids.count(spirv[i + k])) {
+          return true;
+        }
+      }
+    }
+    i += palabras;
+  }
+  return false;
+}
 #endif
 
 static uint32_t ContarKills(const std::vector<uint32_t>& spirv) {
@@ -479,6 +517,7 @@ bool ShadersNativos::Cargar(const std::filesystem::path& archivo) {
 #if defined(FH2_RECOMP)
     if (e.vertices) {
       AnalizarEntradasFh2(shaders[i].spirv, e.fh2_entradas, e.fh2_buscas);
+      e.fh2_elementos_spec = e.fh2_buscas && UsaElementosEspecializados(shaders[i].spirv);
       // Vertex shader fetches the table does not list (the microcode's index 0-3; 16-19 at run time).
       const uint32_t slots_microcodigo = SlotsDeTexturas(e.microcodigo);
       uint32_t slots_vs = (slots_microcodigo | (slots_microcodigo >> 16)) & 0xF;
@@ -492,6 +531,8 @@ bool ShadersNativos::Cargar(const std::filesystem::path& archivo) {
         }
       }
     } else {
+      bool buscas = false;
+      AnalizarEntradasFh2(shaders[i].spirv, e.fh2_entradas, buscas);  // the interpolators it reads
       // Samplers the table does not list but the microcode fetches: the renderer binds a texture only for listed
       // ones (the translator names them s<slot>).
       uint32_t slots = SlotsDeTexturas(e.microcodigo) & 0xFFFF;

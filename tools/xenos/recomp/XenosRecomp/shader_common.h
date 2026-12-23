@@ -185,6 +185,41 @@ struct Fh2Punto
 // 16 + L (signed) for vertex input location L (0-15) in this constant (the pipeline key's word "relleno").
 [[vk::constant_id(1)]] const uint g_Fh2Entradas1011 = 0;
 
+// FH2: the declared vertex elements' words as specialization constants (ids 16-111), so the driver folds the format
+// switch of fh2BuscaVertices. Per element ordinal N (0-31): g_Fh2P0_N = word 0 (id 16 + N), g_Fh2P1_N = word 1 (48 + N),
+// g_Fh2PS_N = swizzle (80 + N), as the shared constants hold them (FH2_COMPARTIDA_ELEMENTOS and _SWIZZLES). Word 0 is
+// 0 when the pipeline carries no words: FH2_E0/E1/ES then read the shared constants, so the result is the same.
+#define FH2_ESPEC(ID, NOMBRE) [[vk::constant_id(ID)]] const uint NOMBRE = 0;
+FH2_ESPEC(16, g_Fh2P0_0)   FH2_ESPEC(17, g_Fh2P0_1)   FH2_ESPEC(18, g_Fh2P0_2)   FH2_ESPEC(19, g_Fh2P0_3)
+FH2_ESPEC(20, g_Fh2P0_4)   FH2_ESPEC(21, g_Fh2P0_5)   FH2_ESPEC(22, g_Fh2P0_6)   FH2_ESPEC(23, g_Fh2P0_7)
+FH2_ESPEC(24, g_Fh2P0_8)   FH2_ESPEC(25, g_Fh2P0_9)   FH2_ESPEC(26, g_Fh2P0_10)  FH2_ESPEC(27, g_Fh2P0_11)
+FH2_ESPEC(28, g_Fh2P0_12)  FH2_ESPEC(29, g_Fh2P0_13)  FH2_ESPEC(30, g_Fh2P0_14)  FH2_ESPEC(31, g_Fh2P0_15)
+FH2_ESPEC(32, g_Fh2P0_16)  FH2_ESPEC(33, g_Fh2P0_17)  FH2_ESPEC(34, g_Fh2P0_18)  FH2_ESPEC(35, g_Fh2P0_19)
+FH2_ESPEC(36, g_Fh2P0_20)  FH2_ESPEC(37, g_Fh2P0_21)  FH2_ESPEC(38, g_Fh2P0_22)  FH2_ESPEC(39, g_Fh2P0_23)
+FH2_ESPEC(40, g_Fh2P0_24)  FH2_ESPEC(41, g_Fh2P0_25)  FH2_ESPEC(42, g_Fh2P0_26)  FH2_ESPEC(43, g_Fh2P0_27)
+FH2_ESPEC(44, g_Fh2P0_28)  FH2_ESPEC(45, g_Fh2P0_29)  FH2_ESPEC(46, g_Fh2P0_30)  FH2_ESPEC(47, g_Fh2P0_31)
+FH2_ESPEC(48, g_Fh2P1_0)   FH2_ESPEC(49, g_Fh2P1_1)   FH2_ESPEC(50, g_Fh2P1_2)   FH2_ESPEC(51, g_Fh2P1_3)
+FH2_ESPEC(52, g_Fh2P1_4)   FH2_ESPEC(53, g_Fh2P1_5)   FH2_ESPEC(54, g_Fh2P1_6)   FH2_ESPEC(55, g_Fh2P1_7)
+FH2_ESPEC(56, g_Fh2P1_8)   FH2_ESPEC(57, g_Fh2P1_9)   FH2_ESPEC(58, g_Fh2P1_10)  FH2_ESPEC(59, g_Fh2P1_11)
+FH2_ESPEC(60, g_Fh2P1_12)  FH2_ESPEC(61, g_Fh2P1_13)  FH2_ESPEC(62, g_Fh2P1_14)  FH2_ESPEC(63, g_Fh2P1_15)
+FH2_ESPEC(64, g_Fh2P1_16)  FH2_ESPEC(65, g_Fh2P1_17)  FH2_ESPEC(66, g_Fh2P1_18)  FH2_ESPEC(67, g_Fh2P1_19)
+FH2_ESPEC(68, g_Fh2P1_20)  FH2_ESPEC(69, g_Fh2P1_21)  FH2_ESPEC(70, g_Fh2P1_22)  FH2_ESPEC(71, g_Fh2P1_23)
+FH2_ESPEC(72, g_Fh2P1_24)  FH2_ESPEC(73, g_Fh2P1_25)  FH2_ESPEC(74, g_Fh2P1_26)  FH2_ESPEC(75, g_Fh2P1_27)
+FH2_ESPEC(76, g_Fh2P1_28)  FH2_ESPEC(77, g_Fh2P1_29)  FH2_ESPEC(78, g_Fh2P1_30)  FH2_ESPEC(79, g_Fh2P1_31)
+FH2_ESPEC(80, g_Fh2PS_0)   FH2_ESPEC(81, g_Fh2PS_1)   FH2_ESPEC(82, g_Fh2PS_2)   FH2_ESPEC(83, g_Fh2PS_3)
+FH2_ESPEC(84, g_Fh2PS_4)   FH2_ESPEC(85, g_Fh2PS_5)   FH2_ESPEC(86, g_Fh2PS_6)   FH2_ESPEC(87, g_Fh2PS_7)
+FH2_ESPEC(88, g_Fh2PS_8)   FH2_ESPEC(89, g_Fh2PS_9)   FH2_ESPEC(90, g_Fh2PS_10)  FH2_ESPEC(91, g_Fh2PS_11)
+FH2_ESPEC(92, g_Fh2PS_12)  FH2_ESPEC(93, g_Fh2PS_13)  FH2_ESPEC(94, g_Fh2PS_14)  FH2_ESPEC(95, g_Fh2PS_15)
+FH2_ESPEC(96, g_Fh2PS_16)  FH2_ESPEC(97, g_Fh2PS_17)  FH2_ESPEC(98, g_Fh2PS_18)  FH2_ESPEC(99, g_Fh2PS_19)
+FH2_ESPEC(100, g_Fh2PS_20) FH2_ESPEC(101, g_Fh2PS_21) FH2_ESPEC(102, g_Fh2PS_22) FH2_ESPEC(103, g_Fh2PS_23)
+FH2_ESPEC(104, g_Fh2PS_24) FH2_ESPEC(105, g_Fh2PS_25) FH2_ESPEC(106, g_Fh2PS_26) FH2_ESPEC(107, g_Fh2PS_27)
+FH2_ESPEC(108, g_Fh2PS_28) FH2_ESPEC(109, g_Fh2PS_29) FH2_ESPEC(110, g_Fh2PS_30) FH2_ESPEC(111, g_Fh2PS_31)
+
+// N must be a literal (token pasting): the generator prints the ordinals as numbers.
+#define FH2_E0(N) (g_Fh2P0_##N != 0 ? g_Fh2P0_##N : NFSMW_COMPARTIDA_UINT(FH2_COMPARTIDA_ELEMENTOS + (N) * 8))
+#define FH2_E1(N) (g_Fh2P0_##N != 0 ? g_Fh2P1_##N : NFSMW_COMPARTIDA_UINT(FH2_COMPARTIDA_ELEMENTOS + (N) * 8 + 4))
+#define FH2_ES(N) (g_Fh2P0_##N != 0 ? g_Fh2PS_##N : NFSMW_COMPARTIDA_UINT(FH2_COMPARTIDA_SWIZZLES + (N) * 4))
+
 #define g_SpecConstants() g_SpecConstants
 
 // FH2: a vertex input that may come in k_10_11_11 (see g_Fh2Entradas1011): its 32 bits back
@@ -233,12 +268,9 @@ float4 fh2BuscaVertices(uint constante, int direccion, uint formato, uint bander
 
 // A declared vertex element read directly (fetches indexed by bone or instance indices): its constant and stride come
 // from the element of the full fetch (base), its format, flags, offset and exponent adjust from its own (mio).
-float4 fh2BuscaElemento(uint base, uint mio, int indice)
+// The words come from the caller (the macro below): specialization constants when the pipeline has them.
+float4 fh2BuscaElementoPalabras(uint w0b, uint w1b, uint w0m, uint w1m, int indice)
 {
-    const uint w0b = NFSMW_COMPARTIDA_UINT(FH2_COMPARTIDA_ELEMENTOS + base * 8);
-    const uint w1b = NFSMW_COMPARTIDA_UINT(FH2_COMPARTIDA_ELEMENTOS + base * 8 + 4);
-    const uint w0m = NFSMW_COMPARTIDA_UINT(FH2_COMPARTIDA_ELEMENTOS + mio * 8);
-    const uint w1m = NFSMW_COMPARTIDA_UINT(FH2_COMPARTIDA_ELEMENTOS + mio * 8 + 4);
     const uint constante = w0b & 0x7Fu;
     if (constante < 88 || constante > 95)
         return 0.0;
@@ -249,9 +281,8 @@ float4 fh2BuscaElemento(uint base, uint mio, int indice)
 // A direct element fetch put in the order the D3D patched into its instruction for the declaration: the destination
 // components as they come out of the fetch (D3DCOLOR has red and blue swapped, halves can be reordered), 0 or 1 for
 // the constant ones. The translated shader then writes the components its instruction writes.
-float4 fh2SwizzleElemento(float4 v, uint mio)
+float4 fh2SwizzlePalabra(float4 v, uint s)
 {
-    const uint s = NFSMW_COMPARTIDA_UINT(FH2_COMPARTIDA_SWIZZLES + mio * 4);
     float4 r = 0.0;
     [unroll] for (uint c = 0; c < 4; ++c)
     {
@@ -260,6 +291,11 @@ float4 fh2SwizzleElemento(float4 v, uint mio)
     }
     return r;
 }
+
+// What the translated shaders call (BASE, MIO: ordinal literals, see FH2_E0).
+#define fh2BuscaElemento(BASE, MIO, INDICE) \
+    fh2BuscaElementoPalabras(FH2_E0(BASE), FH2_E1(BASE), FH2_E0(MIO), FH2_E1(MIO), INDICE)
+#define fh2SwizzleElemento(V, MIO) fh2SwizzlePalabra(V, FH2_ES(MIO))
 
 // One vertex fetch read directly, decoded like the SDK's translator (spirv_translator_fetch.cpp): packed components
 // from the low bits, normalized (signed: clamped to -1, or without zero) unless integer, times 2^exp_adjust, the
