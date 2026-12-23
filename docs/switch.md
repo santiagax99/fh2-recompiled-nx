@@ -93,6 +93,9 @@ repository. You must record your own:
 
 ## Clocks
 
+All our console tests ran with an overclock from a clock tool: CPU 1785 MHz, memory 1600 MHz, GPU 460.8 MHz. We did not
+measure the normal clocks.
+
 The program leaves the CPU and memory clocks to the system. In handheld mode it asks for the GPU profile of 460.8 MHz
 (`nfsmw_switch_gpu_mhz`), which is a profile of the console's own system.
 

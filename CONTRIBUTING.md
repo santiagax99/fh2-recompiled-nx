@@ -20,8 +20,9 @@ Bug reports with logs, fixes, work on the renderer or the speed, and documents a
 - One commit does one thing. The message says what changed and why.
 - Put an unfinished idea behind a setting that is off by default, and call it experimental in its description.
 - Build the Linux version. If your change can affect the Switch, build that too.
-- For speed, measure on a console without an overclock. Say the place, the settings and the numbers before and after. Two runs
-  of the same build differ by up to 2 fps.
+- For speed, measure on a console. Say the clocks of the CPU, GPU and memory, the place, the settings, and the numbers before
+  and after. Our own numbers are with the CPU at 1785 MHz and the memory at 1600 MHz. Numbers at the normal clocks are very
+  welcome. Two runs of the same build differ by up to 2 fps.
 - Say what you tested and what you did not test.
 
 ## Licenses

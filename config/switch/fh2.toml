@@ -71,9 +71,12 @@ fh2_nativo_envio_parcial = 0
 # The same, but only while the console is docked.
 # fh2_switch_boost_docked_only = true
 # Other clocks in MHz. 0 (default) leaves the choice to fh2_switch_boost or to the system.
-# fh2_switch_cpu_mhz = 0
-# fh2_switch_gpu_mhz = 0
-# fh2_switch_mem_mhz = 0
+# These three values are the clocks of all our tests: the CPU and the memory are overclocked, the GPU is not.
+# We set them with a clock tool of the console. These lines are not tested. Turn on all three together.
+# The program takes the next clock at or below the number, so 461 gives 460.8 MHz and 460 would give 384 MHz.
+# fh2_switch_cpu_mhz = 1785
+# fh2_switch_gpu_mhz = 461
+# fh2_switch_mem_mhz = 1600
 # Set these clocks also while sys-clk or Horizon OC runs.
 # fh2_switch_clock_force = true
 

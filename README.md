@@ -15,8 +15,9 @@ The Android and Linux versions are still in this repository. [README.upstream.md
 
 Work in progress. The game starts, you can drive in free roam and race, with sound, and it saves. Known problems:
 
-- It does not hold 30 fps everywhere. With less detail and 75 % resolution, country roads run at 28 to 30 fps, the
-  festival at 22 to 26 fps and the start of a race at about 24 fps. See [Performance](#performance).
+- It does not hold 30 fps everywhere, not even with an overclock. With the CPU at 1785 MHz, less detail and 75 % resolution,
+  country roads run at 28 to 30 fps, the festival at 22 to 26 fps and the start of a race at about 24 fps. Expect less
+  without an overclock. We did not measure that. See [Performance](#performance).
 - A race has single frames of 60 to 75 ms. You see them as short stutters. The cause is not known.
 - The minimap sometimes breaks for one frame, more often when much new scenery comes into view.
 - Four of the game's shaders do not translate. The native renderer still has image errors in some places.
@@ -96,8 +97,18 @@ Never attach game files or anything that is made from them.
 
 ## Performance
 
-The target is 30 fps at the clocks that the system gives a game. Measured on 2026-12-23 in handheld mode, with the
-settings of the template, without an overclock:
+**All numbers here are from an overclocked console.** A clock tool set these clocks, in handheld mode:
+
+| Clock | Our tests | Normal in handheld mode |
+|---|---|---|
+| CPU | **1785 MHz** | 1020 MHz |
+| Memory | **1600 MHz** | 1331.2 MHz |
+| GPU | 460.8 MHz | 307.2 or 460.8 MHz (a profile of the console's own system, which the program asks for) |
+
+We have no numbers for the normal clocks. The CPU is the limit in heavy scenes, so expect clearly fewer fps there without the
+overclock.
+
+The target is 30 fps. Measured on 2026-12-23 with these clocks and the settings of the template:
 
 | Place | Frame rate |
 |---|---|
@@ -118,7 +129,8 @@ start of a race. The largest gains so far:
 
 [docs/performance-history.md](docs/performance-history.md) has all steps and numbers.
 
-An overclock is off by default. `fh2.toml` can switch one on. We did not measure what it gives.
+The program itself does not overclock by default. To get the clocks of our tests, use a clock tool such as sys-clk, or the
+clock settings in `fh2.toml`. We did not test the settings in `fh2.toml`. An overclock gives more heat and uses more battery.
 
 ## Building from source
 

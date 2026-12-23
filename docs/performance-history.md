@@ -3,10 +3,13 @@
 This page tells how the speed of the Switch port came to where it is: what we measured, what we changed and what it gave.
 Steps that gave nothing are here too.
 
-All numbers are from a console in handheld mode at the clocks that the system gives a game, unless a line says "Linux".
-The GPU runs at 460.8 MHz, a profile of the console's own system. The program can use three CPU cores. "Ring thread" is
-the thread that reads the game's GPU commands and records the Vulkan commands. "Festival" is the place in the game
-where the car stands when the save is loaded.
+**The console was overclocked.** All numbers are from a console in handheld mode, unless a line says "Linux". A clock tool
+held the CPU at 1785 MHz (normal: 1020 MHz) and the memory at 1600 MHz (normal: 1331.2 MHz). The GPU ran at 460.8 MHz, a
+profile of the console's own system. We have no numbers for the normal clocks. The CPU is the limit in heavy scenes, so
+expect clearly fewer fps there without the overclock.
+
+The program can use three CPU cores. "Ring thread" is the thread that reads the game's GPU commands and records the
+Vulkan commands. "Festival" is the place in the game where the car stands when the save is loaded.
 
 Two runs of one build differ by up to 2 fps. So a small difference between two runs proves nothing.
 
@@ -31,7 +34,7 @@ Two runs of one build differ by up to 2 fps. So a small difference between two r
 
 ## Where it stands (2026-12-23)
 
-With the settings of [the template](../config/switch/fh2.toml):
+With the CPU at 1785 MHz, the memory at 1600 MHz and the settings of [the template](../config/switch/fh2.toml):
 
 | Place | Frame rate |
 |---|---|
@@ -49,7 +52,7 @@ The ring thread is the limit in heavy scenes. At the start of the race it needs 
 the time. 30 fps needs 33 ms. A race also has single frames of 60 to 75 ms, one to five in 20 seconds. We do not know
 their cause.
 
-Not checked: long sessions, driving at night, rain, smoke and docked mode.
+Not checked: the normal clocks, long sessions, driving at night, rain, smoke and docked mode.
 
 ## 1. The emulated GPU: 1.2 fps
 
