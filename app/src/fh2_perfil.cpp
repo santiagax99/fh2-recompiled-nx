@@ -131,23 +131,22 @@ std::map<pid_t, unsigned long long> ThreadTicks() {
 }
 
 pid_t FindThread(const std::string& prefix) {
-  if (prefix == "*ocupada") {
+  if (prefix.compare(0, 8, "*ocupada") == 0) {
     // The thread that used the most CPU over one second (the game's main thread has a different XThread name
-    // every run).
+    // every run). "*ocupada2" = the second busiest, and so on.
+    const size_t puesto = prefix.size() > 8 ? size_t(std::max(1, std::atoi(prefix.c_str() + 8))) : 1;
     const auto antes = ThreadTicks();
     std::this_thread::sleep_for(std::chrono::seconds(1));
     const auto despues = ThreadTicks();
-    pid_t mejor = 0;
-    unsigned long long maximo = 0;
+    std::vector<std::pair<unsigned long long, pid_t>> usos;
     for (const auto& [tid, t] : despues) {
       const auto a = antes.find(tid);
-      const unsigned long long uso = a == antes.end() ? 0 : t - a->second;
-      if (uso > maximo && tid != pid_t(syscall(SYS_gettid))) {
-        maximo = uso;
-        mejor = tid;
+      if (a != antes.end() && t > a->second && tid != pid_t(syscall(SYS_gettid))) {
+        usos.emplace_back(t - a->second, tid);
       }
     }
-    return mejor;
+    std::sort(usos.rbegin(), usos.rend());
+    return puesto <= usos.size() ? usos[puesto - 1].second : 0;
   }
   for (const auto& entry : std::filesystem::directory_iterator("/proc/self/task")) {
     std::ifstream comm(entry.path() / "comm");

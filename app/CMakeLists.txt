@@ -157,6 +157,9 @@ if(REXGLUE_PLATFORM_SWITCH)
             endif()
         endforeach()
     endif()
+    # Line tables for the console profile (rex_perfil.log). Only the ELF gets them: the code and the NRO stay the same.
+    set_source_files_properties(src/nativo/nfsmw_nativo_dibujos.cpp src/nativo/nfsmw_nativo_sistema.cpp
+                                PROPERTIES COMPILE_OPTIONS -g1)
     # Homebrew menu icon: a 256x256 JPEG. Not distributed (it would be the game's art); without
     # tools/switch/icon.jpg the NRO gets libnx's default icon.
     set(FH2_SWITCH_ICON "${CMAKE_CURRENT_SOURCE_DIR}/../tools/switch/icon.jpg")

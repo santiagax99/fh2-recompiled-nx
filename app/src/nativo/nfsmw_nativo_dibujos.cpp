@@ -499,7 +499,7 @@ static_assert(sizeof(NvkSwitchSet4) == 16 + 9 * 8, "NvkSwitchSet4 tiene que medi
 #endif
 #if REX_PLATFORM_SWITCH
 /*
- * The draw path in NVK (struct nvk_switch_dibujo in nvk_cmd_buffer.h, p01 in mesa/c186_dibujo). Same
+ * The draw path in NVK (struct nvk_switch_draw in nvk_cmd_buffer.h; our Mesa has the names in English). Same
  * field order and types, with a version: it is a contract. Weak symbols: with an unpatched Mesa the
  * addresses are null and ControlDibujoNvk reports it once.
  */
@@ -526,8 +526,8 @@ struct NvkSwitchDibujo {
   uint64_t cuentas[13];    // enum nvk_sw_cuenta
   NvkSwMejora mejoras[5];  // emission, cbufs, dynamic, set4_rapido (not applied), prefetch
 };
-extern NvkSwitchDibujo nvk_switch_dibujo __attribute__((weak));
-void vk_switch_precargar_pipeline(VkPipeline pipeline) __attribute__((weak));
+extern NvkSwitchDibujo nvk_switch_dibujo __asm__("nvk_switch_draw") __attribute__((weak));
+void vk_switch_precargar_pipeline(VkPipeline pipeline) __asm__("vk_switch_preload_pipeline") __attribute__((weak));
 }
 static_assert(sizeof(NvkSwitchDibujo) == 24 + 16 * 16 + 13 * 8 + 5 * 40, "NvkSwitchDibujo: el mismo tamano que en NVK");
 #endif

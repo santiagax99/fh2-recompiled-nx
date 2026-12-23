@@ -106,6 +106,9 @@ std::string Resumen();
 #if REX_PLATFORM_SWITCH
 // Only for RexSwitchSetCurrentThreadPriority. That header deliberately does not include switch.h.
 #include "../../sdk/src/core/threading_switch.h"
+
+#include <malloc.h>
+extern "C" size_t __nx_heap_size;  // sdk/src/ui/runtime_switch.cpp
 #endif
 
 REXCVAR_DEFINE_STRING(nfsmw_renderizador, "xenos", "NFSMW",
@@ -4824,6 +4827,13 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
       // must advance as much as the clock (with a lag of one or two frames at each end). On the console
       // NVK declares 1 ns per unit and the ratio comes out at 1.628 in every interval measured, menus
       // included: the GPU ms in the reports must be multiplied by the accumulated scale.
+#if REX_PLATFORM_SWITCH
+      {
+        const struct mallinfo m = mallinfo();
+        REXLOG_INFO("[fh2 nativo] host heap: {} MB in use, {} MB free inside, {} MB taken from the system of {} MB",
+                    size_t(m.uordblks) >> 20, size_t(m.fordblks) >> 20, size_t(m.arena) >> 20, __nx_heap_size >> 20);
+      }
+#endif
       {
         const uint64_t marca = destinos_->MarcaGpuFinalNs();
         const Reloj::time_point ahora = Reloj::now();
