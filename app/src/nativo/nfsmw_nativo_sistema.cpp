@@ -431,6 +431,11 @@ REXCVAR_DEFINE_STRING(fh2_nativo_biblioteca_dir, "", "FH2",
 REXCVAR_DEFINE_BOOL(fh2_nativo_lecturas_diferidas, true, "FH2",
                     "Native renderer: hold fences behind pending read-backs instead of waiting for the GPU")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+// The game's command buffer ends each frame with a wait for its flip, which the D3D counts at a vblank. So a frame
+// that took 42 ms lasted 50 ms, three vblanks of 60 Hz: 8 ms of every frame lost on the Switch. The wait only keeps the
+// Xbox 360's GPU from drawing over the picture on screen; here the presenter shows a copy, at the screen's own vsync.
+REXCVAR_DEFINE_BOOL(fh2_nativo_no_esperar_vblank, true, "FH2",
+                    "Native renderer: a frame that took longer than 34 ms does not wait for the next emulated vblank");
 // The reflection cube's mip chain: after drawing the six 256x256 faces the game halves each face eight times (128 down
 // to 1) with one draw and one resolve per level, face after face, all in the same small EDRAM target: 48 render passes
 // of one draw each, about half the GPU frame on tilers. Each level only samples the same face's previous level (2D
@@ -700,6 +705,10 @@ constexpr uint32_t kMuestrasOclusion = 1000;  // query_occlusion_fake_sample_cou
 constexpr uint16_t kExtensionMaxima = 2048 >> 3;  // xenos::kTexture2DCubeMaxWidthHeight >> 3
 constexpr int kMaxProfundidadIndirecta = 4;
 constexpr auto kEsperaRegMemMax = std::chrono::milliseconds(200);
+#if defined(FH2_RECOMP)
+// Two vblanks and a bit: a frame that keeps up with 30 fps still ends on the vblank (fh2_nativo_no_esperar_vblank).
+constexpr auto kFh2FlipMinimo = std::chrono::milliseconds(34);
+#endif
 constexpr uint32_t kSalidaAncho = 1280;
 constexpr uint32_t kSalidaAlto = 720;
 
@@ -1688,6 +1697,20 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
     return xenos::GpuSwap(valor, static_cast<xenos::Endian>(direccion & 0x3));
   }
 
+#if defined(FH2_RECOMP)
+  // Physical address of the D3D's flip-pending word: +4 of the block at [device + 11028], where the device is the
+  // interrupt callback's argument (sub_82B707E0 and sub_82B71230 use it so). 0 while there is no device.
+  uint32_t Fh2DireccionFlip() const {
+    const uint32_t dispositivo = callback_datos_.load(std::memory_order_relaxed);
+    if (!dispositivo) {
+      return 0;
+    }
+    uint32_t bloque;
+    std::memcpy(&bloque, memory_->TranslateVirtual(dispositivo + 11028), sizeof(bloque));
+    return (memory_->GetPhysicalAddress(std::byteswap(bloque)) + 4) & 0x1FFFFFFC;  // no block: UINT32_MAX, so 0
+  }
+#endif
+
   void EscribirMemoria(uint32_t direccion, uint32_t valor) {
 #if defined(FH2_RECOMP)
     // fh2_nativo_lecturas_diferidas: behind a held fence, every guest write waits its turn (same order).
@@ -2168,6 +2191,11 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
         const auto inicio_regmem = Reloj::now();  // for the "[tiron]" line
         const auto limite = inicio_regmem + kEsperaRegMemMax;
         uint32_t vueltas = 0;
+#if defined(FH2_RECOMP)
+        // fh2_nativo_no_esperar_vblank: the flip-pending word that the D3D's vblank handler clears.
+        const bool espera_flip = (info & 0x10) && (sondeo & 0x1FFFFFFC) == Fh2DireccionFlip();
+        bool flip_soltado = false;
+#endif
         for (;;) {
           if (!(info & 0x10) && sondeo == rex::graphics::XE_GPU_REG_COHER_STATUS_HOST &&
               (Registro(sondeo) & UINT32_C(0x80000000))) {
@@ -2177,6 +2205,14 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
           if (Compara(info, valor & mascara, referencia)) {
             break;
           }
+#if defined(FH2_RECOMP)
+          if (espera_flip && Reloj::now() - fh2_ultimo_flip_ >= kFh2FlipMinimo &&
+              REXCVAR_GET(fh2_nativo_no_esperar_vblank)) {
+            flip_soltado = true;
+            ++fh2_flips_soltados_;
+            break;
+          }
+#endif
           // The real GPU waits; without a GPU some conditions will never be
           // met. The wait is cut short so the ring does not hang.
           if (Reloj::now() >= limite || !activo_.load(std::memory_order_acquire)) {
@@ -2190,6 +2226,13 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
           rex::thread::Sleep(std::chrono::microseconds(pausa_us > 50 ? pausa_us : 50));
           ++vueltas;
         }
+#if defined(FH2_RECOMP)
+        // The D3D waits on the word twice per swap, back to back: for the flip before and for this one. Only the
+        // second finds it set.
+        if (espera_flip && (vueltas || flip_soltado)) {
+          fh2_ultimo_flip_ = Reloj::now();
+        }
+#endif
         /*
          * The guest has just waited for the GPU. It is the only point where it may legally rewrite
          * a vertex range it already referenced in this frame, so from here on upload deduplication
@@ -4574,6 +4617,10 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
             (clave >> 32) ? "memoria" : "registro", uint32_t(clave), e.info & 0x7, e.referencia,
             e.mascara, e.veces, e.vueltas);
       }
+#if defined(FH2_RECOMP)
+      detalle_esperas += fmt::format(" flip {:08X}, {} soltados", Fh2DireccionFlip(), fh2_flips_soltados_);
+      fh2_flips_soltados_ = 0;
+#endif
       if (!detalle_esperas.empty()) {
         NFSMW_INFORME_SEGUN(diferir_informe, "[nativo] WAIT_REG_MEM:{}", detalle_esperas);
       }
@@ -5293,6 +5340,10 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
 
   std::atomic<uint32_t> callback_{0};
   std::atomic<uint32_t> callback_datos_{0};
+#if defined(FH2_RECOMP)
+  Reloj::time_point fh2_ultimo_flip_{};  // end of the last wait for a flip (ring thread only)
+  uint32_t fh2_flips_soltados_ = 0;      // waits for a flip cut short since the last report
+#endif
   std::atomic<uint32_t> anillo_base_{0};
   std::atomic<uint32_t> anillo_palabras_{0};
   std::atomic<uint32_t> generacion_anillo_{0};
