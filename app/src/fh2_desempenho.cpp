@@ -26,9 +26,11 @@
 #endif
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <cstring>
 
 #include <rex/cvar.h>
 #include <rex/hook.h>
@@ -401,5 +403,53 @@ REX_HOOK_RAW(sub_824041C8) {
                   faces);
     }
     ctx.f1.f64 = limit;
+  }
+}
+
+// THE DISPLAY GAMMA RAMP (sub_82DAF5A0)
+//
+// Builds the piecewise linear gamma ramp (128 points, two pow() each) from f1 exponent, f2 offset, f3 contrast, r4 curve
+// and r5 color space, and gives it to the D3D (sub_82B744E0), which converts it, compares it with the one the device
+// holds and does nothing if they are equal. The game's main loop does this on every turn, also on those that only wait for
+// the next frame (fh2_esperas.cpp): with its pow() it was 15-18 % of a core on the Switch.
+//
+// The hook skips the call while the inputs are those of this thread's last one and the device still holds the ramp that
+// call left, which is when the D3D would have dropped the result.
+REXCVAR_DEFINE_BOOL(fh2_gamma_repetida, true, "FH2",
+                    "Do not compute the display gamma ramp again while nothing changed (app/src/fh2_desempenho.cpp)");
+
+REX_EXTERN(__imp__sub_82DAF5A0);
+
+REX_HOOK_RAW(sub_82DAF5A0) {
+  constexpr uint32_t kDisplayFormat = 92;            // of the object in r3
+  constexpr uint32_t kDisplayDevice = 20;            // D3D device
+  constexpr uint32_t kFormatPiecewise = 0x28280136;  // the other formats use a 256-entry table (sub_82B74410)
+  constexpr uint32_t kDeviceRamp = 15408;            // the device's piecewise linear ramp
+  constexpr uint32_t kRampBytes = 1536;
+  struct Last {
+    uint32_t object = 0, device = 0, curve = 0, space = 0;
+    double exponent = 0, offset = 0, contrast = 0;
+    bool operator==(const Last&) const = default;
+  };
+  static thread_local Last last;
+  static thread_local std::array<uint8_t, kRampBytes> ramp;
+  static std::atomic<uint64_t> computed{0}, skipped{0};
+
+  const uint32_t object = ctx.r3.u32;
+  if (!REXCVAR_GET(fh2_gamma_repetida) || LoadGuestU32(base, object + kDisplayFormat) != kFormatPiecewise) {
+    __imp__sub_82DAF5A0(ctx, base);
+    return;
+  }
+  const Last now{object,         LoadGuestU32(base, object + kDisplayDevice), ctx.r4.u32, ctx.r5.u32, ctx.f1.f64,
+                 ctx.f2.f64, ctx.f3.f64};
+  if (now == last && std::memcmp(base + now.device + kDeviceRamp, ramp.data(), kRampBytes) == 0) {
+    skipped.fetch_add(1, std::memory_order_relaxed);
+    return;
+  }
+  __imp__sub_82DAF5A0(ctx, base);
+  last = now;
+  std::memcpy(ramp.data(), base + now.device + kDeviceRamp, kRampBytes);
+  if (const uint64_t n = computed.fetch_add(1, std::memory_order_relaxed) + 1; (n & (n - 1)) == 0) {
+    REXLOG_INFO("[fh2] gamma ramp: {} computed, {} repeated calls skipped", n, skipped.load(std::memory_order_relaxed));
   }
 }

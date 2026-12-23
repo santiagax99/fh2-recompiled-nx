@@ -104,5 +104,21 @@ void Measure(Kind kind, PPCContext& ctx, Call call) {
 }  // namespace
 
 REX_HOOK_RAW(sub_82BF0A08) { Measure(kSleep, ctx, [&] { __imp__sub_82BF0A08(ctx, base); }); }
-REX_HOOK_RAW(sub_82BF09D0) { Measure(kSleepEx, ctx, [&] { __imp__sub_82BF09D0(ctx, base); }); }
+
+// THE MAIN LOOP'S IDLE TURN
+//
+// The game's main loop (sub_826202B8 -> sub_82616D90) turns until the time of the next frame has come. Each turn without
+// a frame ends in SleepEx(0), which on the Xbox 360 had a hardware thread to itself. Here it spun: 16,000 turns a second
+// on the PC, 60 % of one of the Switch's three cores. With the hook that one call sleeps 1 ms.
+REXCVAR_DEFINE_BOOL(fh2_espera_bucle, true, "FH2",
+                    "Sleep 1 ms instead of spinning while the main loop waits for the next frame "
+                    "(app/src/fh2_esperas.cpp)");
+
+REX_HOOK_RAW(sub_82BF09D0) {
+  constexpr uint32_t kMainLoopIdleReturn = 0x82617594;
+  if (static_cast<uint32_t>(ctx.lr) == kMainLoopIdleReturn && ctx.r3.u32 == 0 && REXCVAR_GET(fh2_espera_bucle)) {
+    ctx.r3.u64 = 1;
+  }
+  Measure(kSleepEx, ctx, [&] { __imp__sub_82BF09D0(ctx, base); });
+}
 REX_HOOK_RAW(sub_82BF0838) { Measure(kYield, ctx, [&] { __imp__sub_82BF0838(ctx, base); }); }
