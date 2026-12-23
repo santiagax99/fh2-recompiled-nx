@@ -11,6 +11,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <mutex>
 
 namespace rex::thread {
@@ -57,6 +58,29 @@ class global_critical_region {
  public:
   static std::recursive_mutex& mutex();
 
+  // Recompiled guest code: sections with interrupts disabled (mtmsrd r13 to enter, any other register to leave) hold
+  // the region, and mfmsr reads whether this thread is in one (0, or 0x8000 with interrupts enabled).
+  static void GuestEnter() {
+    mutex().lock();
+    ++guest_depth_;
+  }
+  // A section the code generator found to hold one load-reserve/store-conditional pair and nothing else
+  // (IsSingleReservationSection). The store-conditional is a host compare-exchange, so the mutex adds nothing. The
+  // section has no call and no nested section: its leave is this thread's next GuestLeave.
+  static void GuestEnterReservation() {
+    ++unlocked_depth_;
+    ++guest_depth_;
+  }
+  static void GuestLeave() {
+    --guest_depth_;
+    if (unlocked_depth_) {
+      --unlocked_depth_;
+      return;
+    }
+    mutex().unlock();
+  }
+  static uint64_t GuestCheck() { return guest_depth_ ? 0 : 0x8000; }
+
   // Acquires a lock on the global critical section.
   // Use this when keeping an instance is not possible. Otherwise, prefer
   // to keep an instance of global_critical_region near the members requiring
@@ -80,6 +104,11 @@ class global_critical_region {
   inline std::unique_lock<std::recursive_mutex> TryAcquire() {
     return std::unique_lock<std::recursive_mutex>(mutex(), std::try_to_lock);
   }
+
+ private:
+  // Only the generated code uses them.
+  static inline thread_local int32_t guest_depth_ = 0;
+  static inline thread_local int32_t unlocked_depth_ = 0;
 };
 
 }  // namespace rex::thread
