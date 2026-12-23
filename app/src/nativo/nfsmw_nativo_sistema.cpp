@@ -1264,6 +1264,7 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
       const uint32_t n = indice - rex::graphics::XE_GPU_REG_SCRATCH_REG0;
       if ((UINT32_C(1) << n) & registros_[rex::graphics::XE_GPU_REG_SCRATCH_UMSK]) {
         const uint32_t direccion = registros_[rex::graphics::XE_GPU_REG_SCRATCH_ADDR] + n * 4;
+        EsperarSubidasAntesDeAvisar();
         rex::memory::store_and_swap<uint32_t>(memory_->TranslatePhysical(direccion), valor);
         SumarSoloAnillo(escrituras_memoria_);
       }
@@ -1725,7 +1726,17 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
     EscribirMemoriaYa(direccion, valor);
   }
 
+  // A fence the game can see (memory write, scratch register write-back, interrupt) lets it reuse the vertex
+  // memory of the draws before it. The copy thread (nfsmw_nativo_subidas_hilo) must have read that memory first:
+  // on the Switch it was late, and FH2 minimap icons were drawn for one frame with the vertices of other quads.
+  void EsperarSubidasAntesDeAvisar() {
+    if (destinos_ && std::this_thread::get_id() == hilo_anillo_id_) {
+      destinos_->EsperarSubidas();
+    }
+  }
+
   void EscribirMemoriaYa(uint32_t direccion, uint32_t valor) {
+    EsperarSubidasAntesDeAvisar();
     const uint32_t ordenado = xenos::GpuSwap(valor, static_cast<xenos::Endian>(direccion & 0x3));
     std::memcpy(memory_->TranslatePhysical(direccion & ~uint32_t(0x3)), &ordenado, sizeof(ordenado));
     SumarSoloAnillo(escrituras_memoria_);
@@ -1752,6 +1763,7 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
     if (!hilo) {
       return;
     }
+    EsperarSubidasAntesDeAvisar();
     hilo->SetActiveCpu(uint8_t(cpu));
     uint64_t argumentos[] = {fuente, callback_datos_.load(std::memory_order_acquire)};
     dispatcher_->ExecuteInterrupt(hilo->thread_state(), callback, argumentos, 2);
