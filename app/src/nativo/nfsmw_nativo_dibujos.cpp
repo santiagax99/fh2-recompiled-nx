@@ -33,6 +33,7 @@
 #include "nfsmw_esperas_tiron.h"
 
 #include "nfsmw_nativo_vertices_dedupe.h"
+#include "nfsmw_nativo_grabador.h"
 #include "nfsmw_nativo_texturas_pool.h"
 #include "nfsmw_texturas_bc.h"
 #include "nfsmw_nativo_sincronizacion.h"
@@ -2643,7 +2644,7 @@ class DibujosVulkanImpl final : public DibujosVulkan {
   DibujosVulkanImpl(const VulkanDevice* dispositivo, rex::memory::Memory* memoria,
                     ContextoDestinos* contexto)
       : dispositivo_(dispositivo),
-        dfn_(dispositivo->functions()),
+        dfn_(grabador::Funciones(dispositivo)),
         device_(dispositivo->device()),
         memoria_(memoria),
         contexto_(contexto) {
@@ -2809,8 +2810,7 @@ class DibujosVulkanImpl final : public DibujosVulkan {
     REXLOG_INFO("[nativo] C6: punteros de 64 bits {}; SPIR-V de la biblioteca {}",
                 direccion_bufer_ ? "disponibles" : "NO disponibles (constantes solo por UBO)",
                 spirv_13_ ? "convertido a 1.3 (Vulkan 1.1)" : "1.5 tal cual");
-    copiar_imagen_ = reinterpret_cast<FnCopiarImagen>(
-        dispositivo_->vulkan_instance()->functions().vkGetDeviceProcAddr(device_, "vkCmdCopyImage"));
+    copiar_imagen_ = reinterpret_cast<FnCopiarImagen>(grabador::Pedir(dispositivo_, "vkCmdCopyImage"));
     CargarCachePipelines();
     CargarEstadoDinamico();  // dynamic state phases 1 and 2
     if (!CrearSubida() || !CrearDescriptores()) {
@@ -12745,8 +12745,7 @@ class DibujosVulkanImpl final : public DibujosVulkan {
       if (i == 4) {
         if (!borrar_profundidad_ms_) {
           borrar_profundidad_ms_ = reinterpret_cast<PFN_vkCmdClearDepthStencilImage>(
-              dispositivo_->vulkan_instance()->functions().vkGetDeviceProcAddr(device_,
-                                                                               "vkCmdClearDepthStencilImage"));
+              grabador::Pedir(dispositivo_, "vkCmdClearDepthStencilImage"));
           if (!borrar_profundidad_ms_) {
             continue;
           }
@@ -14742,8 +14741,7 @@ class DibujosVulkanImpl final : public DibujosVulkan {
    * 1.3 or with any of them missing, phase 1 is not used for the whole session and one log line says so.
    */
   void CargarEstadoDinamico() {
-    const auto& ifn = dispositivo_->vulkan_instance()->functions();
-    const auto pedir = [&](const char* nombre) { return ifn.vkGetDeviceProcAddr(device_, nombre); };
+    const auto pedir = [&](const char* nombre) { return grabador::Pedir(dispositivo_, nombre); };
     set_cara_ = reinterpret_cast<PFN_vkCmdSetCullMode>(pedir("vkCmdSetCullMode"));
     set_frente_ = reinterpret_cast<PFN_vkCmdSetFrontFace>(pedir("vkCmdSetFrontFace"));
     set_topologia_ = reinterpret_cast<PFN_vkCmdSetPrimitiveTopology>(pedir("vkCmdSetPrimitiveTopology"));

@@ -42,6 +42,7 @@ set(FH2_SOURCES
     src/nativo/nfsmw_nativo_shaders.cpp
     src/nativo/nfsmw_nativo_ganchos.cpp
     src/nativo/nfsmw_nativo_texturas_pool.cpp
+    src/nativo/nfsmw_nativo_grabador.cpp
     src/nativo/nfsmw_nativo_captura.cpp
     src/nativo/nfsmw_shader_library.cpp
     src/nativo/nfsmw_espera_anillo.cpp

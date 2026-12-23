@@ -30,6 +30,7 @@
 #include "shaders/fh2_copia_escala_spv.h"
 #endif
 #include "nfsmw_esperas_tiron.h"
+#include "nfsmw_nativo_grabador.h"
 #include "nfsmw_nativo_shaders.h"  // Samplers of the PS (nfsmw_nativo_diag_lectores_s)
 #include "nfsmw_shader_library.h"  // Shader::huella (present_frame_gen's velocity pass)
 #include "nfsmw_nativo_sincronizacion.h"
@@ -1030,7 +1031,7 @@ class DestinosVulkan final : public DestinosNativos, public ContextoDestinos {
  public:
   DestinosVulkan(const VulkanDevice* dispositivo, rex::memory::Memory* memoria)
       : dispositivo_(dispositivo),
-        dfn_(dispositivo->functions()),
+        dfn_(grabador::Funciones(dispositivo)),
         device_(dispositivo->device()),
         memoria_(memoria),
         familia_(dispositivo->queue_family_graphics_compute()) {}
@@ -1132,19 +1133,14 @@ class DestinosVulkan final : public DestinosNativos, public ContextoDestinos {
                 REXCVAR_GET(nfsmw_nativo_sincronizacion_gpu) ? "SI" : "no",
                 dispositivo_->properties().deviceName);
     // vkCmdCopyImage is not in the SDK's function table: it is requested from the driver.
-    copiar_imagen_ = reinterpret_cast<FnCopiarImagen>(
-        dispositivo_->vulkan_instance()->functions().vkGetDeviceProcAddr(device_,
-                                                                          "vkCmdCopyImage"));
+    copiar_imagen_ = reinterpret_cast<FnCopiarImagen>(grabador::Pedir(dispositivo_, "vkCmdCopyImage"));
     if (!copiar_imagen_) {
       REXLOG_ERROR("[nativo] C2: el driver no da vkCmdCopyImage");
       return false;
     }
-    borrar_profundidad_ = reinterpret_cast<FnBorrarProfundidad>(
-        dispositivo_->vulkan_instance()->functions().vkGetDeviceProcAddr(
-            device_, "vkCmdClearDepthStencilImage"));
-    blit_ = reinterpret_cast<FnBlit>(
-        dispositivo_->vulkan_instance()->functions().vkGetDeviceProcAddr(device_,
-                                                                          "vkCmdBlitImage"));
+    borrar_profundidad_ =
+        reinterpret_cast<FnBorrarProfundidad>(grabador::Pedir(dispositivo_, "vkCmdClearDepthStencilImage"));
+    blit_ = reinterpret_cast<FnBlit>(grabador::Pedir(dispositivo_, "vkCmdBlitImage"));
     // Attachment, copy and clear source and destination, and sampling of the resolved ones (shadows).
     const VkFormatFeatureFlags kUsosProfundidad =
         VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT |
@@ -1250,7 +1246,7 @@ class DestinosVulkan final : public DestinosNativos, public ContextoDestinos {
       VkPhysicalDeviceProperties fisico{};
       ifn.vkGetPhysicalDeviceProperties(dispositivo_->physical_device(), &fisico);
       escribir_marca_ = reinterpret_cast<FnEscribirMarca>(
-          ifn.vkGetDeviceProcAddr(device_, "vkCmdWriteTimestamp"));
+          grabador::Pedir(dispositivo_, "vkCmdWriteTimestamp"));
       leer_consultas_ = reinterpret_cast<FnLeerConsultas>(
           ifn.vkGetDeviceProcAddr(device_, "vkGetQueryPoolResults"));
       const bool fh2_medir_gpu = REXCVAR_GET(fh2_nativo_medir_gpu);
