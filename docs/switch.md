@@ -65,7 +65,8 @@ orders and inlines the game code by how the game really runs. The profile is mad
 repository. You must record your own:
 
 1. Make an instrumented build in a folder of its own. GCC finds the profile by the path of the object files, so both
-   builds must use the same folder:
+   builds must use the same folder and the same `app/generated`. The code generator can put the same functions into other
+   files in another checkout, and a profile from there does not fit:
 
    ```sh
    SAIDA=$PWD/app/out/switch-pgo FH2_SWITCH_NVK_SDK=... ./build_switch.sh -DFH2_SWITCH_PGO=generar

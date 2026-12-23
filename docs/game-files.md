@@ -39,8 +39,8 @@ packs them. The library has 3729 shaders. Four shaders do not translate.
 
 One more shader exists only while the game runs, because the game puts it together in memory
 (`v_7DF2D08F4E839FB6_54`). A Linux run with `--fh2_nativo_volcar_sueltos=FOLDER` writes it. Set `SUELTOS=FOLDER` for
-the preparation tool to add it. The library that we use on the console has it. We did not test the console with the
-library of 3729 shaders.
+the preparation tool to add it. The library that we use on the console has it. With the library
+of 3729 shaders a Linux run showed a correct picture in free roam. We did not test that library on the console.
 
 ## Editions
 
