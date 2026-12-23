@@ -1339,6 +1339,9 @@ REXCVAR_DEFINE_BOOL(nfsmw_nativo_diag_memoria_subida, true, "NFSMW",
 
 // The 30 FPS guard lives in nfsmw_recorte_sombras.cpp, which owns the lever.
 #if defined(FH2_RECOMP)
+REXCVAR_DEFINE_BOOL(fh2_nativo_resueltas_caducan, true, "FH2",
+                    "A block compressed texture at an address where an image was resolved before is read from memory. "
+                    "false = the old resolved image is used");
 REXCVAR_DEFINE_STRING(fh2_nativo_diag_textura, "", "FH2",
                       "Debug: hex address whose texture fetches log what resolved image they get (first 30)");
 REXCVAR_DEFINE_INT32(fh2_nativo_diag_vs_fetch, -1, "FH2",
@@ -2618,6 +2621,10 @@ struct Textura {
   uint64_t clave_contenido = 0;
   uint32_t direccion = 0;
   bool contenido_por_medir = false;
+  // For the "all zero textures" report: the content uploaded last was all zeros, and where it was read from.
+  bool a_cero = false;
+  uint8_t formato_leido = 0;
+  uint32_t direccion_leida = 0;
 };
 
 struct Vista {
@@ -3772,6 +3779,25 @@ class DibujosVulkanImpl final : public DibujosVulkan {
     VkDeviceSize bytes_texturas = 0;
     DescartarHuellasPlaneadas();  // those of the previous draw that never reached SubirTextura
     texturas_a_subir_.clear();
+    // A draw abandoned before its uploads leaves textures whose fingerprints already say "new content" while the
+    // image still holds the old one: their next check would find no change and keep the old picture for good.
+    struct SubidasPerdidas {
+      std::vector<Textura*>& cola;
+      uint64_t& perdidas;
+      ~SubidasPerdidas() {
+        for (Textura* t : cola) {
+          if (t->subir) {
+            t->subir = false;
+            t->huella = ~t->huella;
+            t->huella_cruda = ~t->huella_cruda;
+            t->muestra_valida = false;
+            t->siguiente = 0;
+            ++perdidas;
+          }
+        }
+        cola.clear();
+      }
+    } subidas_perdidas{texturas_a_subir_, subidas_perdidas_};
     const auto t_samplers =
         cronometrar_ ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
     /*
@@ -6783,6 +6809,7 @@ class DibujosVulkanImpl final : public DibujosVulkan {
     InformePipelineEntrePases();  // Dynamic state, phase 0b
     InformeEstadoDinamico();  // dynamic state phases 1 and 2
     InformeEnlaces();  // texture bind thread, every 10 s
+    InformeTexturasACero();
     InformeHuellas();  // texture hash thread, every 10 s
     InformeReutilizar();  // measurement only: new textures with a live one's content, every 10 s
     ExpulsarTexturasSiHaceFalta();
@@ -7839,6 +7866,41 @@ class DibujosVulkanImpl final : public DibujosVulkan {
         RecogerEnlaces(false);  // logs the DIFERENCIA, switches off and leaves those textures to be uploaded again
         return;
       }
+    }
+  }
+
+  // Every 20 s: textures in use whose content is all zeros (they draw black), with whether the guest memory still is.
+  // "memory zero" = the game has not written them; "memory has data" = the renderer missed the write.
+  void InformeTexturasACero() {
+    const auto ahora = std::chrono::steady_clock::now();
+    if (ahora - informe_a_cero_ < std::chrono::seconds(20)) {
+      return;
+    }
+    informe_a_cero_ = ahora;
+#if defined(FH2_RECOMP)
+    if (fh2_volcar_dibujos_) {
+      Fh2VolcarContados();
+    }
+#endif
+    std::string lista;
+    uint32_t total = 0;
+    for (const auto& [clave, t] : texturas_) {
+      if (!t.a_cero || t.fotograma == UINT64_MAX || t.fotograma + 80 < fotograma_) {
+        continue;
+      }
+      if (++total > 16) {
+        continue;
+      }
+      const uint32_t direccion = t.direccion_leida & 0x1FFFFFFF;
+      const size_t bytes = size_t(std::min<uint64_t>({t.bytes, 65536, kMemoriaFisica - direccion}));
+      const uint8_t* m = memoria_->TranslatePhysical(direccion);
+      const bool cero = bytes < 2 || (m[0] == 0 && std::memcmp(m, m + 1, bytes - 1) == 0);
+      lista += fmt::format(" | {:08X} format {} {}x{}, memory {}", direccion, t.formato_leido, t.imagen.ancho,
+                           t.imagen.alto, cero ? "zero" : "HAS DATA");
+    }
+    if (total || subidas_perdidas_) {
+      REXLOG_INFO("[fh2 nativo] textures in use that are all zeros: {}; uploads recovered from abandoned draws: {}{}",
+                  total, subidas_perdidas_, lista);
     }
   }
 
@@ -10706,6 +10768,31 @@ class DibujosVulkanImpl final : public DibujosVulkan {
           resuelta_fh2 = forma;
         }
       }
+      // Resolved images never expire: once the game reuses the memory for a texture of its own, the old image must
+      // not stand in for it. A block compressed fetch cannot be the output of a resolve.
+      if (resuelta_fh2) {
+        const uint32_t formato_fetch = f[1] & 0x3F;
+        const uint32_t ancho_fetch = (f[2] & 0x1FFF) + 1, alto_fetch = ((f[2] >> 13) & 0x1FFF) + 1;
+        const uint32_t ancho_res = resuelta_fh2->ancho_guest ? resuelta_fh2->ancho_guest : resuelta_fh2->ancho;
+        const uint32_t alto_res = resuelta_fh2->alto_guest ? resuelta_fh2->alto_guest : resuelta_fh2->alto;
+        FormatoTextura tf_fetch;
+        const bool comprimida = FormatoTexturaDe(formato_fetch, tf_fetch) && tf_fetch.bloque > 1;
+        if (comprimida || ancho_fetch != ancho_res || alto_fetch != alto_res) {
+          static std::set<uint64_t> vistas_otra_forma;
+          if (vistas_otra_forma.size() < 200 &&
+              vistas_otra_forma
+                  .insert((uint64_t(base >> 12) << 40) ^ (uint64_t(formato_fetch) << 32) ^ (ancho_fetch << 13) ^ alto_fetch)
+                  .second) {
+            REXLOG_INFO("[fh2 nativo] texture {:08X} format {} {}x{} over a resolved image {}x{} (vk {}), PS n{}: {}",
+                        base, formato_fetch, ancho_fetch, alto_fetch, ancho_res, alto_res, int(resuelta_fh2->formato),
+                        ps_encuadre_diag_,
+                        comprimida && REXCVAR_GET(fh2_nativo_resueltas_caducan) ? "read from memory" : "image used");
+          }
+        }
+        if (comprimida && REXCVAR_GET(fh2_nativo_resueltas_caducan)) {
+          resuelta_fh2 = nullptr;
+        }
+      }
 #endif
       if (const ImagenNativa* resuelta = resuelta_fh2) {
         // Without this the shadows flicker.
@@ -11504,6 +11591,9 @@ class DibujosVulkanImpl final : public DibujosVulkan {
     }
     textura.intervalo = 1;
     textura.siguiente = fotograma_ + 1;
+    textura.a_cero = !datos.empty() && datos[0] == 0 && std::memcmp(datos.data(), datos.data() + 1, datos.size() - 1) == 0;
+    textura.direccion_leida = leer_base ? base : uint32_t(dir_mips);
+    textura.formato_leido = uint8_t(formato);
     if (formato == 22) {
       // k_24_8: each word, already in host byte order, to a float depth (the top 24 bits over 2^24 - 1).
       float minimo = 1.0f, maximo = 0.0f;
@@ -16528,6 +16618,8 @@ class DibujosVulkanImpl final : public DibujosVulkan {
   uint64_t ns_espera_enlaces_total_ = 0;
   // The 10 s report (InformeEnlaces):
   std::chrono::steady_clock::time_point informe_enlaces_{};
+  std::chrono::steady_clock::time_point informe_a_cero_{};
+  uint64_t subidas_perdidas_ = 0;  // uploads queued by draws that were abandoned
   uint64_t enlaces_hilo_informe_ = 0;
   uint64_t esperas_enlaces_informe_ = 0;
   uint64_t ns_espera_enlaces_informe_ = 0;
