@@ -1,3 +1,7 @@
+> This is the README of [FH2 Recompiled](https://github.com/Gabrick75/fh2-recompiled), the project that FH2-nx is a fork
+> of. It describes the Android and Linux versions. "Releases" here means the releases of FH2 Recompiled. For the Nintendo
+> Switch, see [README.md](README.md).
+
 <div align="center">
 
 # FH2 Recompiled
