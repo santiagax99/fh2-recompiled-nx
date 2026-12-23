@@ -45,3 +45,6 @@ imgui.ini
 
 # Local changes log (kept on disk, not published)
 docs/alteracoes_fh2.md
+
+# Switch PGO profiles (made from the game code)
+/pgo/

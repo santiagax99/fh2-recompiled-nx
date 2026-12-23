@@ -4,7 +4,11 @@
 
 #pragma once
 
+#include <filesystem>
+#include <system_error>
+
 #include <rex/cvar.h>
+#include <rex/filesystem.h>
 #include <rex/rex_app.h>
 
 #include <rex/ui/presenter.h>
@@ -13,6 +17,10 @@
 #include "fh2_teste_entrada.h"
 #include "nfsmw_ajustes_graficos.h"
 #include "nfsmw_nativo_sistema.h"
+
+#if REX_PLATFORM_SWITCH
+#include "fh2_switch_relojes.h"
+#endif
 
 #if REX_PLATFORM_ANDROID
 // android/app/src/main/cpp/android_rendimiento.cpp: keeps the game threads off the slow cores.
@@ -52,11 +60,22 @@ class Fh2App : public rex::ReXApp {
       // NFSMW sets them up in its app; without this call the launcher's FXAA never switched on here.
       nfsmw::ajustes::VigilarAjustesEnVivo();
     }
+#if REX_PLATFORM_SWITCH
+    // The Android launcher and the PC scripts pass --gpu_plugin=xenos; the homebrew menu passes nothing, and
+    // without a plugin the game's GPU commands go nowhere and it waits forever at 0 fps. The emulation is the
+    // default here too (fh2.toml can choose the native renderer, or another plugin).
+    if (!config.graphics && config.gpu_plugin.empty()) {
+      config.gpu_plugin = "xenos";
+    }
+#endif
     fh2::teste::EnvolverEntrada(config);
   }
   // void OnLoadXexImage(std::string& xex_image) override {}
   // void OnPostLoadXexImage() override {}
   void OnPostSetup() override {
+#if REX_PLATFORM_SWITCH
+    fh2::relojes::Iniciar();  // fh2_switch_relojes.cpp: the docked clocks in both modes unless fh2_switch_boost is off
+#endif
     Fh2PerfilStart();  // fh2_perfil.cpp, off unless fh2_perfil_s is set
     // Grass, objects, reflections, shadows and crowd at the launcher's factors (fh2_mundo_*), before the game runs.
     Fh2MundoAplicar(runtime());
@@ -74,6 +93,31 @@ class Fh2App : public rex::ReXApp {
   // std::unique_ptr<rex::ui::ImGuiDialog> CreateAchievementsOverlay() override;
   // std::unique_ptr<rex::ui::AchievementNotificationDialog>
   // CreateAchievementNotificationDialog() override;
-  void OnShutdown() override { fh2::captura::Parar(); }
-  // void OnConfigurePaths(rex::PathConfig& paths) override {}
+  void OnShutdown() override {
+    fh2::captura::Parar();
+#if REX_PLATFORM_SWITCH
+    fh2::relojes::Parar();
+#endif
+  }
+#if REX_PLATFORM_SWITCH
+  // The homebrew menu starts the NRO without arguments: the game is the game_root folder next to it
+  // (sdmc:/switch/fh2/game_root), unless --game_data_root says otherwise. This runs before fh2.toml is read, so
+  // the toml cannot set it.
+  void OnConfigurePaths(rex::PathConfig& paths) override {
+    std::error_code ec;
+    // Replacement game files (game_data_overrides): sdmc:/switch/fh2/overrides/<path in the game>, for example
+    // media/tracks/Anthem/TrackSettings.xml with lighter detail settings; the game folder stays as extracted.
+    const auto substituicoes = rex::filesystem::GetExecutableFolder() / "overrides";
+    if (rex::cvar::GetFlagByName("game_data_overrides").empty() && std::filesystem::is_directory(substituicoes, ec)) {
+      rex::cvar::SetFlagByName("game_data_overrides", substituicoes.string());
+    }
+    if (!paths.game_data_root.empty()) {
+      return;
+    }
+    const auto game_root = rex::filesystem::GetExecutableFolder() / "game_root";
+    if (std::filesystem::is_directory(game_root, ec)) {
+      paths.game_data_root = game_root;
+    }
+  }
+#endif
 };

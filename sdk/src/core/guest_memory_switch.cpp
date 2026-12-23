@@ -119,7 +119,13 @@ State& S() {
     return s;
 }
 
-Handle Proc() { return envGetOwnProcessHandle(); }
+// hbloader passes the process' own handle. A loader that does not (Eden starts an NRO directly) leaves
+// INVALID_HANDLE, and every map then failed with KernelError_InvalidHandle (0xE401): fall back to the
+// current-process pseudo-handle, which the kernel resolves to the caller.
+Handle Proc() {
+    const Handle own = envGetOwnProcessHandle();
+    return own != INVALID_HANDLE ? own : CUR_PROCESS_HANDLE;
+}
 
 bool Intersect(size_t a, size_t al, size_t b, size_t bl, size_t* lo, size_t* hi) {
     const size_t l = a > b ? a : b;
@@ -429,6 +435,20 @@ size_t RexGmMappedBytes(void) {
     return s.mapped;
 }
 
+size_t RexGmChunkCount(void) {
+    State& s = S();
+    std::lock_guard<std::mutex> lock(s.mutex);
+    return s.chunks.size();
+}
+
+void RexGmSystemResource(uint64_t* used, uint64_t* total) {
+    u64 u = 0, t = 0;
+    svcGetInfo(&u, InfoType_SystemResourceSizeUsed, CUR_PROCESS_HANDLE, 0);
+    svcGetInfo(&t, InfoType_SystemResourceSizeTotal, CUR_PROCESS_HANDLE, 0);
+    *used = u;
+    *total = t;
+}
+
 int RexGmModoProteccion(void) {
     switch (g_solo_lectura) {
         case SoloLectura::kSi: return 1;
@@ -478,8 +498,27 @@ bool RexGmCommit(size_t offset, size_t length, RexGmAccess access) {
     std::lock_guard<std::mutex> lock(s.mutex);
     if (!s.base) return false;
 
-    const size_t begin = AlignDown(offset, kPageSize);
-    const size_t end   = AlignUp(offset + length, kPageSize);
+    /*
+     * Committed in 64 KB units, not page by page. Each chunk costs the kernel memory blocks of its
+     * own (the code alias, and its backing splits the heap's block in up to three), and those run
+     * out long before memory does: Forza Horizon 2 commits its 4 KB virtual heap one page per call,
+     * and on the console every commit failed with 2001-0103 (0xCE01, out of resource) at 421 MB of
+     * backing, which the game does not survive (it writes through the null it gets). 64 KB is the
+     * 360's large page; the physical memory fault path already commits 4 MB at a time.
+     */
+    constexpr size_t kCommitGranule = 0x10000;
+    /*
+     * The virtual heaps (mapping offsets below 4 GB) in 1 MB units: with 64 KB the game still ran out at
+     * 527 MB of backing, loading its first track, again in the 4 KB heap (guest 0x2E7E0000). Physical
+     * memory is committed by the fault path in 4 MB chunks and by AllocFixed in 64 KB ones.
+     */
+    constexpr size_t kVirtualGranule = 0x100000;
+    constexpr size_t kVirtualEnd = 0x100000000ull;
+    const size_t granule = offset < kVirtualEnd ? kVirtualGranule : kCommitGranule;
+    const size_t begin = AlignDown(offset, granule);
+    size_t end         = AlignUp(offset + length, granule);
+    if (offset < kVirtualEnd && end > kVirtualEnd) end = AlignUp(offset + length, kCommitGranule);
+    if (end > s.size) end = AlignUp(offset + length, kPageSize);
 
     size_t cur = begin;
     while (cur < end) {
