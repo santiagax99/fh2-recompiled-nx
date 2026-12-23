@@ -10,6 +10,9 @@
 #
 #   tools/xenos/biblioteca.sh
 #
+# Other places for the inputs, in the environment: JOGO (the game folder), IMAGEM (path and name of the executable
+# images, without the .<base address>) and SUELTOS (the loose shaders). tools/switch/prepare_game.py sets all three.
+#
 # O toolchain é TRAVADO e baixado sozinho (tools/xenos/ferramentas.sh): DXC v1.9.2607
 # do GitHub e SPIR-V do NDK 29.0.14206865 via sdkmanager. Nada manual, igual em todo PC.
 set -euo pipefail
@@ -38,9 +41,11 @@ XSH=${XSH:-$RAIZ/app/out/run/user/cache/shaders/shareable/4D530AA4.xsh}
 COMUN=${COMUN:-$R/XenosRecomp/shader_common.h}
 
 # ---- Imagens do executável (obrigatórias para containers da D3D library) ----
-IMAGENS=($RAIZ/app/out/shaders_fh2_imagem.*)
+JOGO=${JOGO:-$RAIZ/assets/game_root}
+IMAGEM=${IMAGEM:-$RAIZ/app/out/shaders_fh2_imagem}
+IMAGENS=("$IMAGEM".*)
 if [ ! -e "${IMAGENS[0]}" ]; then
-  echo "ERRO: imagens do executável não encontradas em $RAIZ/app/out/shaders_fh2_imagem.*" >&2
+  echo "ERRO: imagens do executável não encontradas em $IMAGEM.*" >&2
   echo "      Rode antes: tools/rodar_pc.sh --xex_despejar_imagem=$RAIZ/app/out/shaders_fh2_imagem" >&2
   exit 1
 fi
@@ -65,14 +70,14 @@ SUELTOS=${SUELTOS:-$RAIZ/app/out/shaders_fh2_sueltos}
   "$VAL" --version 2>/dev/null | head -1
   echo "spirv_opt=$OPT"
   "$OPT" --version 2>/dev/null | head -1
-  echo "imagens=$(ls "$RAIZ"/app/out/shaders_fh2_imagem.* 2>/dev/null | wc -l)"
+  echo "imagens=${#IMAGENS[@]}"
   echo "sueltos=$(ls "$SUELTOS"/*.bin 2>/dev/null | wc -l)"
 } > "$S/versoes.txt" 2>/dev/null || true
 
-python3 "$RAIZ/tools/xenos/extrair_fxobj_pistas.py" "$RAIZ/assets/game_root" "$S/fxobj_pistas" "$B/lzx_xmem"
+python3 "$RAIZ/tools/xenos/extrair_fxobj_pistas.py" "$JOGO" "$S/fxobj_pistas" "$B/lzx_xmem"
 
 # Containers do executável + pistas
-python3 "$RAIZ/tools/xenos/extrair_contenedores.py" "$RAIZ/assets/game_root" "$S/contenedores" "$S/fxobj_pistas" \
+python3 "$RAIZ/tools/xenos/extrair_contenedores.py" "$JOGO" "$S/contenedores" "$S/fxobj_pistas" \
   "${IMAGENS[@]}"
 
 # Shaders soltos da D3D library (dump do renderizador nativo). Sem eles a biblioteca
@@ -114,7 +119,8 @@ grep -h "error:" "$S/dxc.log" | sed -E 's/.*error: //' | sort | uniq -c | sort -
 
 "$CXX" -std=c++23 -O1 -DFH2_RECOMP -I"$RAIZ/app/src/nativo" -I"$TP/xxHash" -I"$TP/fmt/include" -DFMT_HEADER_ONLY \
   "$RAIZ/tools/xenos/empaquetar.cpp" "$RAIZ/app/src/nativo/nfsmw_shader_library.cpp" -o "$B/empaquetar" || exit 1
-"$B/empaquetar" "$S/contenedores" "$S/spirv" "$S/fh2_shaders.nfsp" && cp "$S/fh2_shaders.nfsp" "$RAIZ/app/out/linux/"
+"$B/empaquetar" "$S/contenedores" "$S/spirv" "$S/fh2_shaders.nfsp"
+if [ -d "$RAIZ/app/out/linux" ]; then cp "$S/fh2_shaders.nfsp" "$RAIZ/app/out/linux/"; fi
 {
   echo "contenedores=$(ls "$S/contenedores"/*.bin 2>/dev/null | wc -l)"
   echo "hlsl=$(ls "$S/hlsl"/*.hlsl 2>/dev/null | wc -l)"
