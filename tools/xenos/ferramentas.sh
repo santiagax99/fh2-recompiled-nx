@@ -21,7 +21,7 @@ FH2_DXC_SHA256="55665c87824051ed4774ff3280a79ccbbb7d39243b9736ca5e98222134112d54
 FH2_DXC_DIR="$HOME/.local/share/fh2-tools/dxc-1.9.2607"
 
 FH2_NDK_VERSAO="29.0.14206865"   # pacote do sdkmanager: "ndk;<versão>"
-FH2_SPIRV_MARCA="ndk-r28b"       # aparece na saída de `spirv-val --version`
+FH2_SPIRV_MARCA="${FH2_SPIRV_MARCA:-ndk-r28b}"  # the environment may accept another version; aparece na saída de `spirv-val --version`
 
 ferramentas_baixar() { # $1=url $2=destino
   if command -v curl >/dev/null 2>&1; then
