@@ -59,7 +59,9 @@ set(CMAKE_CXX_COMPILER_RANLIB "${CMAKE_RANLIB}" CACHE FILEPATH "" FORCE)
 # Tegra X1 / libnx ABI. Local-exec TLS avoids the AArch64 linker relaxation
 # corruption skate3recomp-nx observed in this very large static PIE on
 # secondary threads.
-set(_SWITCH_ARCH_FLAGS "-march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -ftls-model=local-exec -fPIE -D__SWITCH__ -DNX -D_GNU_SOURCE -DSPDLOG_NO_TZ_OFFSET")
+# The prefix map keeps the build machine's folders (__FILE__ in asserts) out of the NRO.
+get_filename_component(_SWITCH_REPO "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
+set(_SWITCH_ARCH_FLAGS "-march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -ftls-model=local-exec -fPIE -fmacro-prefix-map=${_SWITCH_REPO}/= -D__SWITCH__ -DNX -D_GNU_SOURCE -DSPDLOG_NO_TZ_OFFSET")
 set(CMAKE_C_FLAGS_INIT "-ffunction-sections -fdata-sections ${_SWITCH_ARCH_FLAGS} -Wno-psabi")
 set(CMAKE_CXX_FLAGS_INIT "-ffunction-sections -fdata-sections ${_SWITCH_ARCH_FLAGS} -Wno-psabi")
 set(CMAKE_ASM_FLAGS_INIT "${_SWITCH_ARCH_FLAGS}")
