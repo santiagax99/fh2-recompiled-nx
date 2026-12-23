@@ -266,6 +266,13 @@ REXCVAR_DEFINE_INT32(fh2_nativo_omitir_categorias, 0, "FH2",
 REXCVAR_DEFINE_BOOL(fh2_nativo_cache_vertices, true, "FH2",
                     "Native renderer: vertex cache across frames, kept valid by the write watch")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+// On the Switch 64 MB filled two minutes into a drive: every segment held copies of the last submission, so none
+// could be reused, and 140 to 400 MB of vertices per second went through the upload buffer (console, 2026-12-23).
+REXCVAR_DEFINE_INT32(fh2_nativo_cache_vertices_mb, 0, "FH2",
+                     "Native renderer: size of the vertex cache in MB, 8 to 192. 0: 192 on the Switch and with 7 GB "
+                     "of RAM or more, 64 on the others")
+    .range(0, 192)
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(fh2_nativo_cache_vertices_comprobar, false, "FH2",
                     "Native renderer (measurement): fingerprint each vertex cache hit against the guest data and count "
                     "the mismatches (they miss and copy as usual)")
@@ -280,6 +287,16 @@ REXCVAR_DEFINE_BOOL(fh2_nativo_cache_indices, true, "FH2",
 REXCVAR_DEFINE_BOOL(fh2_nativo_cache_indices_comprobar, false, "FH2",
                     "Native renderer (measurement): fingerprint each index cache hit against the guest data and count "
                     "the mismatches (they miss and copy as usual)")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+// Both caches took only ranges of 4 KB or more. The festival is made of small meshes: 95 % of the indexed draws stayed
+// out, and the ring converted 3 MB of indices per frame, about 5 ms on the Switch.
+REXCVAR_DEFINE_INT32(fh2_nativo_cache_indices_minimo, 128, "FH2",
+                     "Native renderer: smallest guest index range, in bytes, that the index cache takes")
+    .range(1, 1 << 20)
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_INT32(fh2_nativo_cache_vertices_minimo, 256, "FH2",
+                     "Native renderer: smallest guest vertex range, in bytes, that the vertex cache takes")
+    .range(1, 1 << 20)
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 // FH2's vertex fetch buffers (constants 88-95: instance data, bone matrices) were copied to the frame's upload buffer
 // the first time each frame used them: 2.0-2.8 GB per 10 s on the S23 Ultra and the POCO X7 Pro while the game had
@@ -5560,7 +5577,7 @@ class DibujosVulkanImpl final : public DibujosVulkan {
       const bool bien = primero * zancada == offset &&
                         (desplazamiento + int64_t(vmin)) * int64_t(zancada) == int64_t(offset) &&
                         desplazamiento >= int64_t(INT32_MIN) && desplazamiento <= int64_t(INT32_MAX) &&
-                        offset + bytes <= kTamanoSubida && offset + bytes <= subida_tamano_real_;
+                        offset + bytes <= (enlace_en_cache_[0] ? cache_tamano_real_ : subida_tamano_real_);
       if (!bien) {
         vertices_base_cero_apagado_ = true;
         vertices_base_cero_ = false;
@@ -9675,13 +9692,18 @@ class DibujosVulkanImpl final : public DibujosVulkan {
     if (!REXCVAR_GET(fh2_nativo_cache_vertices)) {
       return;
     }
-    // 192 MB on phones with 8 GB of RAM or more, 64 MB on the others (the Moto G9 Play has 4 GB).
-#if defined(__linux__)
-    const uint64_t ram = uint64_t(sysconf(_SC_PHYS_PAGES)) * uint64_t(sysconf(_SC_PAGESIZE));
+    // 192 MB on the Switch and on phones with 8 GB of RAM or more, 64 MB on the others (the Moto G9 Play has 4 GB).
+#if defined(__SWITCH__)
+    const bool grande = true;
+#elif defined(__linux__)
+    const bool grande =
+        uint64_t(sysconf(_SC_PHYS_PAGES)) * uint64_t(sysconf(_SC_PAGESIZE)) >= (uint64_t(7) << 30);
 #else
-    const uint64_t ram = 0;
+    const bool grande = false;
 #endif
-    cache_vertices_.Configurar(ram >= (uint64_t(7) << 30) ? 48 : 16);
+    const uint32_t mb = uint32_t(REXCVAR_GET(fh2_nativo_cache_vertices_mb));
+    cache_vertices_.Configurar(mb ? mb / 4 : grande ? 48 : 16,
+                               uint32_t(REXCVAR_GET(fh2_nativo_cache_vertices_minimo)));
     VkBufferCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
     info.size = cache_vertices_.Tamano();
@@ -9751,13 +9773,16 @@ class DibujosVulkanImpl final : public DibujosVulkan {
       return;
     }
     // 32 MB on phones with 8 GB of RAM or more, 16 MB on the others (the Moto G9 Play has 4 GB): index traffic
-    // is about a tenth of the vertex one.
-#if defined(__linux__)
+    // is about a tenth of the vertex one. 32 MB on the Switch too: 16 MB filled in an FH2 race.
+#if defined(__SWITCH__)
+    const uint64_t ram = uint64_t(8) << 30;
+#elif defined(__linux__)
     const uint64_t ram = uint64_t(sysconf(_SC_PHYS_PAGES)) * uint64_t(sysconf(_SC_PAGESIZE));
 #else
     const uint64_t ram = 0;
 #endif
-    cache_indices_.Configurar(ram >= (uint64_t(7) << 30) ? 8 : 4);
+    cache_indices_.Configurar(ram >= (uint64_t(7) << 30) ? 8 : 4,
+                              uint32_t(REXCVAR_GET(fh2_nativo_cache_indices_minimo)));
     VkBufferCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
     info.size = cache_indices_.Tamano();
@@ -16000,7 +16025,7 @@ class DibujosVulkanImpl final : public DibujosVulkan {
     if (!REXCVAR_GET(fh2_nativo_cache_buscas) || memoria_ == nullptr) {
       return;
     }
-    cache_buscas_.Configurar(kSegmentosCacheBuscas);
+    cache_buscas_.Configurar(kSegmentosCacheBuscas, 4096);  // the game rewrites the smaller ones during the frame
     VkBufferCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
     info.size = cache_buscas_.Tamano() + kRanurasDeTrabajo * kBuscasTransitoria;

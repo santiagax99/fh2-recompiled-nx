@@ -232,7 +232,6 @@ class CacheVerticesEntreFotogramas {
   // fell back to the upload buffer.
   static constexpr uint32_t kMaxSegmentos = 48;
   static constexpr uint64_t kTamanoSegmento = uint64_t(4) << 20;
-  static constexpr uint32_t kMinBytes = 4096;                          // smaller ranges share pages with other data
   static constexpr uint32_t kMaxBytes = uint32_t(kTamanoSegmento / 4);
   static constexpr uint32_t kSuciasParaVolatil = 3;
   static constexpr uint32_t kMaxRanuras = 8;
@@ -241,8 +240,12 @@ class CacheVerticesEntreFotogramas {
     for (uint32_t i = 0; i < kPaginas; ++i) ticks_pagina_[i].store(0, std::memory_order_relaxed);
   }
 
-  // Before the buffer is created: how many segments it has.
-  void Configurar(uint32_t segmentos) { segmentos_ = std::clamp<uint32_t>(segmentos, 2, kMaxSegmentos); }
+  // Before the buffer is created: how many segments it has, and the smallest range it takes. A range under 4 KB shares
+  // its page with other data: if the guest writes that data every frame, the range becomes volatile and stays out.
+  void Configurar(uint32_t segmentos, uint32_t min_bytes) {
+    segmentos_ = std::clamp<uint32_t>(segmentos, 2, kMaxSegmentos);
+    min_bytes_ = min_bytes;
+  }
   uint64_t Tamano() const { return uint64_t(segmentos_) * kTamanoSegmento; }
 
   // Each work slot used (UsarRanura): the submission number of what is recorded now, and what the GPU has finished.
@@ -270,7 +273,7 @@ class CacheVerticesEntreFotogramas {
 
   // Whether the range can go through the cache at all.
   bool Admite(uint64_t direccion, uint32_t bytes) const {
-    return bytes >= kMinBytes && bytes <= kMaxBytes && direccion + bytes <= kMemoriaFisica &&
+    return bytes >= min_bytes_ && bytes <= kMaxBytes && direccion + bytes <= kMemoriaFisica &&
            !volatiles_.count(Clave(direccion, bytes, 0) >> 2);
   }
 
@@ -283,6 +286,9 @@ class CacheVerticesEntreFotogramas {
       return false;
     }
     Entrada& e = it->second;
+    if (e.segmento == evacuando_) {
+      return false;  // SiguienteSegmento: the caller stores a new copy, and this segment goes out of use
+    }
     const uint64_t ultima = (direccion + bytes - 1) >> kBitsPagina;
     for (uint64_t p = direccion >> kBitsPagina; p <= ultima; ++p) {
       if (int32_t(ticks_pagina_[p].load(std::memory_order_acquire) - e.tick) > 0) {
@@ -383,8 +389,24 @@ class CacheVerticesEntreFotogramas {
       }
     }
     if (elegido == segmentos_) {
+      // Every segment holds a copy that the last submission used, so none can be dropped and the cache stayed full
+      // (FH2 race on the Switch: 842 failed reservations in 30 s with 192 MB). Take the oldest segment out of use:
+      // Buscar misses its copies, and it is dropped when the GPU has finished with it. At most one segment per
+      // 32 submissions: a working set larger than the cache must not copy itself in a loop.
+      if (evacuando_ == kMaxSegmentos && serie_ >= serie_evacuacion_ + 32) {
+        for (uint32_t s = 0; s < segmentos_; ++s) {
+          if (s != segmento_actual_ && (evacuando_ == kMaxSegmentos || nacido_[s] < nacido_[evacuando_])) {
+            evacuando_ = s;
+          }
+        }
+        serie_evacuacion_ = serie_;
+      }
       return false;
     }
+    if (elegido == evacuando_) {
+      evacuando_ = kMaxSegmentos;
+    }
+    nacido_[elegido] = reciclados_ + 1;
     for (uint64_t clave : claves_segmento_[elegido]) {
       const auto it = entradas_.find(clave);
       if (it != entradas_.end() && it->second.segmento == elegido) {
@@ -409,8 +431,12 @@ class CacheVerticesEntreFotogramas {
   std::array<uint64_t, kMaxRanuras> serie_de_ranura_{};
   uint64_t serie_ = 0, completado_ = 0;
   uint32_t segmentos_ = 16;
+  uint32_t min_bytes_ = 4096;
   uint32_t segmento_actual_ = 0;
   uint64_t cursor_ = 0;
+  std::array<uint64_t, kMaxSegmentos> nacido_{};  // order in which each segment was last started
+  uint32_t evacuando_ = kMaxSegmentos;            // segment being taken out of use, kMaxSegmentos: none
+  uint64_t serie_evacuacion_ = 0;
 
   uint64_t consultas_ = 0, aciertos_ = 0, bytes_ahorrados_ = 0, copias_ = 0, bytes_copiados_ = 0, sucias_ = 0;
   uint64_t discrepancias_ = 0, llenos_ = 0, reciclados_ = 0, volatiles_n_ = 0;
@@ -436,7 +462,6 @@ class CacheIndicesEntreFotogramas {
   // (64/192 MB), respecting phones with 4 GB of RAM.
   static constexpr uint32_t kMaxSegmentos = 8;
   static constexpr uint64_t kTamanoSegmento = uint64_t(4) << 20;
-  static constexpr uint32_t kMinBytes = 4096;  // smaller ranges share pages with other data
   static constexpr uint32_t kMaxBytes = uint32_t(kTamanoSegmento / 4);
   static constexpr uint32_t kSuciasParaVolatil = 3;
   static constexpr uint32_t kMaxRanuras = 8;
@@ -478,8 +503,12 @@ class CacheIndicesEntreFotogramas {
     for (uint32_t i = 0; i < kPaginas; ++i) ticks_pagina_[i].store(0, std::memory_order_relaxed);
   }
 
-  // Before the buffer is created: how many segments it has.
-  void Configurar(uint32_t segmentos) { segmentos_ = std::clamp<uint32_t>(segmentos, 2, kMaxSegmentos); }
+  // Before the buffer is created: how many segments it has, and the smallest guest range it takes (see
+  // CacheVerticesEntreFotogramas::Configurar).
+  void Configurar(uint32_t segmentos, uint32_t min_bytes) {
+    segmentos_ = std::clamp<uint32_t>(segmentos, 2, kMaxSegmentos);
+    min_bytes_ = min_bytes;
+  }
   uint64_t Tamano() const { return uint64_t(segmentos_) * kTamanoSegmento; }
 
   // Each work slot used (UsarRanura): the submission number of what is recorded now, and what the GPU has finished.
@@ -504,7 +533,7 @@ class CacheIndicesEntreFotogramas {
   // Whether the range can go through the cache at all.
   bool Admite(const Clave& clave) const {
     const uint64_t bytes = uint64_t(clave.cuenta) * clave.bytes_por_indice;
-    return bytes >= kMinBytes && bytes <= kMaxBytes && clave.base + bytes <= kMemoriaFisica &&
+    return bytes >= min_bytes_ && bytes <= kMaxBytes && clave.base + bytes <= kMemoriaFisica &&
            volatiles_.find(clave) == volatiles_.end();
   }
 
@@ -521,6 +550,9 @@ class CacheIndicesEntreFotogramas {
       return false;
     }
     Entrada& e = it->second;
+    if (e.segmento == evacuando_) {
+      return false;  // SiguienteSegmento: the caller stores a new copy, and this segment goes out of use
+    }
     const uint64_t bytes = uint64_t(clave.cuenta) * clave.bytes_por_indice;
     const uint64_t ultima = (clave.base + bytes - 1) >> kBitsPagina;
     for (uint64_t p = clave.base >> kBitsPagina; p <= ultima; ++p) {
@@ -630,8 +662,22 @@ class CacheIndicesEntreFotogramas {
       }
     }
     if (elegido == segmentos_) {
+      // As in CacheVerticesEntreFotogramas::SiguienteSegmento. FH2 race on the Switch with 16 MB: 1,093,644 failed
+      // reservations in 4 minutes.
+      if (evacuando_ == kMaxSegmentos && serie_ >= serie_evacuacion_ + 32) {
+        for (uint32_t s = 0; s < segmentos_; ++s) {
+          if (s != segmento_actual_ && (evacuando_ == kMaxSegmentos || nacido_[s] < nacido_[evacuando_])) {
+            evacuando_ = s;
+          }
+        }
+        serie_evacuacion_ = serie_;
+      }
       return false;
     }
+    if (elegido == evacuando_) {
+      evacuando_ = kMaxSegmentos;
+    }
+    nacido_[elegido] = reciclados_ + 1;
     for (const Clave& clave : claves_segmento_[elegido]) {
       const auto it = entradas_.find(clave);
       if (it != entradas_.end() && it->second.segmento == elegido) {
@@ -656,8 +702,12 @@ class CacheIndicesEntreFotogramas {
   std::array<uint64_t, kMaxRanuras> serie_de_ranura_{};
   uint64_t serie_ = 0, completado_ = 0;
   uint32_t segmentos_ = 4;
+  uint32_t min_bytes_ = 4096;
   uint32_t segmento_actual_ = 0;
   uint64_t cursor_ = 0;
+  std::array<uint64_t, kMaxSegmentos> nacido_{};  // order in which each segment was last started
+  uint32_t evacuando_ = kMaxSegmentos;            // segment being taken out of use, kMaxSegmentos: none
+  uint64_t serie_evacuacion_ = 0;
 
   uint64_t consultas_ = 0, aciertos_ = 0, bytes_ahorrados_ = 0, copias_ = 0, bytes_copiados_ = 0, sucias_ = 0;
   uint64_t discrepancias_ = 0, llenos_ = 0, reciclados_ = 0, volatiles_n_ = 0, pisadas_ = 0;
