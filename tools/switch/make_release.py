@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Packs a built NRO into app/out/release/fh2-nx-<version>.zip, to extract into sdmc:/switch/.
+"""Packs a built NRO into app/out/release/fh2-recompiled-nx-<version>.zip, to extract into sdmc:/switch/.
 
     python3 tools/switch/make_release.py [--nro app/out/switch/fh2.nro] [--out app/out/release]
 
@@ -49,7 +49,7 @@ def main():
             fail(f"the NRO holds a path of this computer: {text}")
 
     os.makedirs(args.out, exist_ok=True)
-    target = os.path.join(args.out, f"fh2-nx-{version}.zip")
+    target = os.path.join(args.out, f"fh2-recompiled-nx-{version}.zip")
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         z.writestr(zipfile.ZipInfo("fh2/fh2.nro"), nro, zipfile.ZIP_DEFLATED)
         for name, source in CONTENTS.items():

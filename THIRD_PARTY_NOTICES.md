@@ -1,6 +1,6 @@
 # Third-party notices
 
-FH2-nx and FH2 Recompiled are built on the work of other open-source projects. Their licenses apply to their code and to
+FH2 Recompiled NX and FH2 Recompiled are built on the work of other open-source projects. Their licenses apply to their code and to
 the parts of this repository derived from it. The rest of this repository is licensed under the GNU General
 Public License v3.0 (see [LICENSE](LICENSE)).
 
@@ -8,7 +8,7 @@ Public License v3.0 (see [LICENSE](LICENSE)).
 
 | Project | Authors | Used for | License |
 |---|---|---|---|
-| [FH2 Recompiled](https://github.com/Gabrick75/fh2-recompiled) | Gabrick75 and contributors | The project that FH2-nx is a fork of: the game's hooks and fixes, the native renderer for FH2, the Android and Linux versions, the tools | GPL-3.0 |
+| [FH2 Recompiled](https://github.com/Gabrick75/fh2-recompiled) | Gabrick75 and contributors | The project that FH2 Recompiled NX is a fork of: the game's hooks and fixes, the native renderer for FH2, the Android and Linux versions, the tools | GPL-3.0 |
 | [fh2-recompiled-sw](https://github.com/antoxa2584x/fh2-recompiled-sw), branch `switch-nro` | antoxa2584x | The first Switch build of FH2 Recompiled: `build_switch.sh`, clocks, PGO, the static DLL modules | GPL-3.0 |
 | [ReXGlue SDK](https://github.com/rexglue/rexglue-sdk) v0.10.0 | Tom Clay, with portions from [Xenia](https://xenia.jp) by Ben Vanik and the Xenia contributors | `sdk/`: the PowerPC to C++ code generator, the Xbox 360 kernel and runtime, the Xenos GPU command processing and the Vulkan backend | BSD-3-Clause ([sdk/LICENSE](sdk/LICENSE)) |
 | [NFSMW Recompiled](https://github.com/madelrandel-blip/NFSMW-Recompiled) | madelrandel-blip | The recompilation project layout this one started from: application setup, code generation setup and tools | GPL-3.0 |

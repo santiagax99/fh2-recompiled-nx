@@ -1,4 +1,4 @@
-# FH2-nx
+# FH2 Recompiled NX
 
 A native Nintendo Switch port of Forza Horizon 2 (Xbox 360), made by static recompilation.
 
@@ -23,9 +23,9 @@ Work in progress. The game starts, you can drive in free roam and race, with sou
 - Nobody checked long sessions, night, rain, smoke, docked mode or online play.
 
 > [!WARNING]
-> **Official source:** this repository only. FH2-nx is free and never comes with the game's files. If you paid for it, or
-> got it as an NSP with the game inside, it is a pirated repack. It is not official, somebody may have changed it, and
-> it gets no support.
+> **Official source:** this repository only. FH2 Recompiled NX is free and never comes with the game's files. If you paid for
+> it, or got it as an NSP with the game inside, it is a pirated repack. It is not official, somebody may have changed it,
+> and it gets no support.
 
 ## What you need
 
@@ -39,7 +39,8 @@ Work in progress. The game starts, you can drive in free roam and race, with sou
 
 ## Installing
 
-1. **The program.** Extract `fh2-nx-<version>.zip` into `sdmc:/switch/`. If there is no release yet, build it from source.
+1. **The program.** Extract `fh2-recompiled-nx-<version>.zip` into `sdmc:/switch/`. If there is no release yet, build it from
+   source.
 2. **Your game files.** Run the preparation tool on the PC:
 
    ```sh
@@ -161,7 +162,7 @@ You need your own copy of the game. This repository contains no game files and n
 program contains the game's program code, translated and compiled. It contains no data files, pictures, sound, video or
 shaders of the game, and it does nothing without the files of your own copy.
 
-FH2-nx is free software under the [GNU GPL v3](LICENSE). The SDK in `sdk/` is under the
+FH2 Recompiled NX is free software under the [GNU GPL v3](LICENSE). The SDK in `sdk/` is under the
 [BSD 3-Clause license](sdk/LICENSE). Forks are welcome. Please give them another name ([TRADEMARK.md](TRADEMARK.md)).
 
 If you hold rights and think that something here infringes them, please open an issue.

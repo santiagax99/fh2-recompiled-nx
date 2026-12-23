@@ -1,4 +1,4 @@
-# Settings of FH2-nx (Forza Horizon 2 on the Nintendo Switch).
+# Settings of FH2 Recompiled NX (Forza Horizon 2 on the Nintendo Switch).
 #
 # This file goes next to the program: sdmc:/switch/fh2/fh2.toml. The program reads it once, at start.
 # A line that starts with # is off, and the program then uses the default value.

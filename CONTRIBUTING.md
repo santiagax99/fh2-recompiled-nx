@@ -26,7 +26,7 @@ Bug reports with logs, fixes, work on the renderer or the speed, and documents a
 
 ## Licenses
 
-FH2-nx is under the [GNU GPL v3](LICENSE). Changes to files in `sdk/` are under the
+FH2 Recompiled NX is under the [GNU GPL v3](LICENSE). Changes to files in `sdk/` are under the
 [BSD 3-Clause license](sdk/LICENSE) of the ReXGlue SDK, so other projects can use them. When you contribute, you agree that
 your work has the license of the files that you change. You keep your copyright.
 
