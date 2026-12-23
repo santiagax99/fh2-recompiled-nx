@@ -43,6 +43,19 @@
 #include "../core/threading_switch.h"
 #endif
 
+// The Switch backs every host stack with heap memory: 49 threads with 16 MiB each took 784 of the 1536 MB, and the
+// game ran out of memory after the first race. The deepest guest-thread host stack measured in Forza Motorsport 4
+// (a race, on Linux) was 44 KB.
+REXCVAR_DEFINE_INT32(guest_thread_host_stack_kb,
+#if REX_PLATFORM_SWITCH
+                     2048,
+#else
+                     16384,
+#endif
+                     "Kernel",
+                     "Host stack size of a guest thread in KB. Host threads (GPU, audio, kernel dispatch) keep 16 MiB")
+    .lifecycle(rex::cvar::Lifecycle::kRequiresRestart);
+
 REXCVAR_DEFINE_BOOL(ignore_thread_priorities, true, "Kernel",
                     "Ignores game-specified thread priorities");
 
@@ -512,7 +525,9 @@ X_STATUS XThread::Create() {
   RetainHandle();
 
   rex::thread::Thread::CreationParameters params;
-  params.stack_size = 16_MiB;  // Allocate a big host stack.
+  params.stack_size = guest_thread_
+                          ? std::max<size_t>(size_t(REXCVAR_GET(guest_thread_host_stack_kb)), 256) << 10
+                          : 16_MiB;
   params.create_suspended = true;
   thread_ = rex::thread::Thread::Create(params, [this]() {
     rex::initialize_seh_thread();
