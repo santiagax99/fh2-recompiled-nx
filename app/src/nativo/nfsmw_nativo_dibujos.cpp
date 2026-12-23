@@ -9564,8 +9564,13 @@ class DibujosVulkanImpl final : public DibujosVulkan {
       if (cache_pipelines_ != VK_NULL_HANDLE &&
           datos_cache_(device_, cache_pipelines_, &bytes, nullptr) == VK_SUCCESS && bytes &&
           bytes != bytes_cache_guardados_) {
-        datos.resize(bytes);
-        const VkResult resultado = datos_cache_(device_, cache_pipelines_, &bytes, datos.data());
+        try {
+          datos.resize(bytes);
+        } catch (const std::bad_alloc&) {  // 12 MB in one block: a missed save must not end the game
+          REXLOG_WARN("[nativo] C6: no memory for the pipeline cache save ({} KB), skipped", bytes >> 10);
+        }
+        const VkResult resultado = datos.empty() ? VK_ERROR_OUT_OF_HOST_MEMORY
+                                                 : datos_cache_(device_, cache_pipelines_, &bytes, datos.data());
         if ((resultado != VK_SUCCESS && resultado != VK_INCOMPLETE) || !bytes) {
           datos.clear();
         } else {
