@@ -196,6 +196,15 @@ class PoolTexturas {
 
   EstadoPoolTexturas Estado() const;
 
+  // What the textures take from the slabs, in whole units. Cheap: read on every frame for the eviction.
+  uint64_t BytesEnUso() const {
+    uint64_t unidades = 0;
+    for (const Slab& slab : slabs_) {
+      unidades += slab.unidades_en_uso;
+    }
+    return unidades * kUnidadPoolBytes;
+  }
+
   // Line for the C3 report of AnotarMemoriaDeLaGpu. No trailing newline.
   std::string Resumen() const;
 

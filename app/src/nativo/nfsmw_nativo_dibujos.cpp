@@ -7012,7 +7012,10 @@ class DibujosVulkanImpl final : public DibujosVulkan {
       return;
     }
     // Little by little, from 75 % of the limit. That is what avoids the stutter.
-    if (bytes_texturas_ > limite / 4 * 3) {
+    // The pool counts too. It gives whole 64 KB units and FH2 has thousands of textures of a few KB: on the Switch
+    // its 544 MB were full with 299 MB of textures, far from the limit. Each texture after that took the dedicated
+    // path, 3 ms each: frames of 100 to 1100 ms in a race.
+    if (bytes_texturas_ > limite / 4 * 3 || pool_texturas_.BytesEnUso() > limite / 4 * 3) {
       SoltarUnasPocasFrias();
     }
     // Safety net: if it still goes over the limit (because almost everything is hot), one batch every 60
