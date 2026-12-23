@@ -8,6 +8,8 @@ Switch. The other changes are only tested on Linux.
 - Faster start: the program looked up each replaced sound bank several times on the SD card and wrote a log line for it.
   With 1019 banks that took 23 seconds of black screen on the Switch. Measured in a console log: the banks now take 1.4
   seconds, and the first frame comes after about 8.5 seconds. Before, it came after about 36 seconds.
+- Experiment, off by default: the recorder thread (`fh2_nativo_grabador`) makes the ring thread wait less often. On Linux
+  the waits fell from 320 to 125 per second. Tested on Linux only.
 - Long sessions: the native renderer releases cold textures when its texture memory pool gets full, not only when the
   textures themselves reach the limit. After 14 minutes the pool was full, and single frames took 100 to 1100 ms. The
   change worked in a console session of 14 minutes. A longer session is not tested yet.

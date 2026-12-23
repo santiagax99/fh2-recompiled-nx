@@ -38,6 +38,14 @@ constexpr size_t kCapacidad = size_t(4) << 20;  // bytes, a power of two; one fr
 constexpr size_t kBytesPorAviso = 4096;         // a sleeping recorder is woken with this much work, or by a wait
 constexpr uint32_t kGiros = 400;                // short spin before sleeping: most gaps are under 2 us
 
+// The functions that wait for the queue, with their calls since the last report: what the ring waits for.
+struct CausaEspera {
+  const char* nombre;
+  std::atomic<uint64_t>* veces;
+};
+std::vector<CausaEspera> g_causas;
+std::atomic<uint64_t> g_begin_end{0};
+
 constexpr size_t Redondear(size_t n, size_t a) { return (n + a - 1) & ~(a - 1); }
 
 struct Trozo {
@@ -167,6 +175,13 @@ class Cola {
                 "{:.0f} waits; queue full {}, commands from another thread {}",
                 double(entradas_) / s, double(ns_ocupado_.exchange(0)) / 1e6 / s, double(ns_espera_.exchange(0)) / 1e6 / s,
                 double(esperas_.exchange(0)) / s, llenas_, ajenas_.exchange(0));
+    std::string causas = fmt::format("begin and end {:.0f}", double(g_begin_end.exchange(0)) / s);
+    for (const CausaEspera& causa : g_causas) {
+      if (const uint64_t veces = causa.veces->exchange(0)) {
+        causas += fmt::format(", {} {:.0f}", causa.nombre, double(veces) / s);
+      }
+    }
+    REXLOG_INFO("[fh2 nativo] recorder, waiting calls per second: {}", causas);
     entradas_ = 0;
     llenas_ = 0;
   }
@@ -304,7 +319,9 @@ template <auto Miembro, typename Pfn = std::remove_reference_t<decltype(g_real.*
 struct Vaciando;
 template <auto Miembro, typename R, typename... Args>
 struct Vaciando<Miembro, R(VKAPI_PTR*)(Args...)> {
+  static inline std::atomic<uint64_t> veces{0};
   static VKAPI_ATTR R VKAPI_CALL Llamar(Args... args) {
+    veces.fetch_add(1, std::memory_order_relaxed);
     g_cola->Vaciar();
     return (g_real.*Miembro)(args...);
   }
@@ -312,10 +329,12 @@ struct Vaciando<Miembro, R(VKAPI_PTR*)(Args...)> {
 
 VKAPI_ATTR VkResult VKAPI_CALL Begin(VkCommandBuffer cmd, const VkCommandBufferBeginInfo* info) {
   g_cola->Productor();
+  g_begin_end.fetch_add(1, std::memory_order_relaxed);
   g_cola->Vaciar();
   return g_real.vkBeginCommandBuffer(cmd, info);
 }
 VKAPI_ATTR VkResult VKAPI_CALL End(VkCommandBuffer cmd) {
+  g_begin_end.fetch_add(1, std::memory_order_relaxed);
   g_cola->Vaciar();
   if (g_cola->EsProductor()) {
     g_cola->Informe();
@@ -352,6 +371,69 @@ VKAPI_ATTR void VKAPI_CALL BindDescriptorSets(VkCommandBuffer cmd, VkPipelineBin
                                        En<uint32_t>(p + Salto<VkDescriptorSet>(n)));
       },
       Lista(sets, n), Lista(offsets, no));
+}
+// vkUpdateDescriptorSets goes through the queue: it then runs after the binds queued before it and before the ones
+// queued after it, as without the thread, and the ring does not wait for it (it was half of the ring's waits).
+// The lists: the writes, then their image infos, then their buffer infos. An update this cannot copy waits as before.
+std::atomic<uint64_t> g_updates_esperados{0};
+VKAPI_ATTR void VKAPI_CALL UpdateDescriptorSets(VkDevice device, uint32_t n, const VkWriteDescriptorSet* escrituras,
+                                                uint32_t copias, const VkCopyDescriptorSet* pc) {
+  constexpr uint32_t kEscrituras = 8, kInfos = 32;
+  VkDescriptorImageInfo imagenes[kInfos];
+  VkDescriptorBufferInfo buferes[kInfos];
+  uint32_t ni = 0, nb = 0;
+  bool copiable = copias == 0 && n <= kEscrituras;
+  for (uint32_t i = 0; copiable && i < n; ++i) {
+    const VkWriteDescriptorSet& e = escrituras[i];
+    const bool de_imagen = e.descriptorType <= VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;  // sampler and image types: 0 to 3
+    const bool de_bufer = e.descriptorType >= VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER &&
+                          e.descriptorType <= VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;  // 6 to 9
+    if (e.pNext || !(de_imagen || de_bufer) || (de_imagen ? ni : nb) + e.descriptorCount > kInfos) {
+      copiable = false;
+    } else if (de_imagen) {
+      std::memcpy(imagenes + ni, e.pImageInfo, e.descriptorCount * sizeof(VkDescriptorImageInfo));
+      ni += e.descriptorCount;
+    } else {
+      std::memcpy(buferes + nb, e.pBufferInfo, e.descriptorCount * sizeof(VkDescriptorBufferInfo));
+      nb += e.descriptorCount;
+    }
+  }
+  if (!copiable || !g_cola->EsProductor()) {
+    g_updates_esperados.fetch_add(1, std::memory_order_relaxed);
+    g_cola->Vaciar();
+    g_real.vkUpdateDescriptorSets(device, n, escrituras, copias, pc);
+    return;
+  }
+  g_cola->Meter(
+      [device, n, ni](const std::byte* p) {
+        VkWriteDescriptorSet w[kEscrituras];
+        std::memcpy(w, p, n * sizeof(VkWriteDescriptorSet));
+        const VkDescriptorImageInfo* pi = En<VkDescriptorImageInfo>(p + Salto<VkWriteDescriptorSet>(n));
+        const VkDescriptorBufferInfo* pb =
+            En<VkDescriptorBufferInfo>(p + Salto<VkWriteDescriptorSet>(n) + Salto<VkDescriptorImageInfo>(ni));
+        for (uint32_t i = 0; i < n; ++i) {
+          if (w[i].descriptorType <= VK_DESCRIPTOR_TYPE_STORAGE_IMAGE) {
+            w[i].pImageInfo = pi;
+            pi += w[i].descriptorCount;
+          } else {
+            w[i].pBufferInfo = pb;
+            pb += w[i].descriptorCount;
+          }
+        }
+        g_real.vkUpdateDescriptorSets(device, n, w, 0, nullptr);
+      },
+      Lista(escrituras, n), Lista(imagenes, ni), Lista(buferes, nb));
+}
+// Queued too: the view goes after the commands that use it, and before its image (vkDestroyImage waits for the queue).
+std::atomic<uint64_t> g_vistas_esperadas{0};
+VKAPI_ATTR void VKAPI_CALL DestroyImageView(VkDevice device, VkImageView vista, const VkAllocationCallbacks* reserva) {
+  if (!g_cola->EsProductor()) {
+    g_vistas_esperadas.fetch_add(1, std::memory_order_relaxed);
+    g_cola->Vaciar();
+    g_real.vkDestroyImageView(device, vista, reserva);
+    return;
+  }
+  g_cola->Meter([=](const std::byte*) { g_real.vkDestroyImageView(device, vista, reserva); });
 }
 VKAPI_ATTR void VKAPI_CALL BindVertexBuffers(VkCommandBuffer cmd, uint32_t primero, uint32_t n, const VkBuffer* buferes,
                                              const VkDeviceSize* offsets) {
@@ -472,7 +554,9 @@ void Preparar(const VulkanDevice* dispositivo) {
     g_cola = cola;
     using F = VulkanDevice::Functions;
 #define FH2_SIMPLE(nombre) g_tabla.nombre = &Simple<&F::nombre>::Llamar
-#define FH2_VACIAR(nombre) g_tabla.nombre = &Vaciando<&F::nombre>::Llamar
+#define FH2_VACIAR(nombre)                             \
+  g_tabla.nombre = &Vaciando<&F::nombre>::Llamar;      \
+  g_causas.push_back({#nombre, &Vaciando<&F::nombre>::veces})
     FH2_SIMPLE(vkCmdBindPipeline);
     FH2_SIMPLE(vkCmdBindIndexBuffer);
     FH2_SIMPLE(vkCmdDraw);
@@ -508,12 +592,15 @@ void Preparar(const VulkanDevice* dispositivo) {
     g_tabla.vkEndCommandBuffer = &End;
     // The driver reads sets and objects while it records.
     FH2_VACIAR(vkResetCommandPool);
-    FH2_VACIAR(vkUpdateDescriptorSets);
+    FH2_VACIAR(vkResetDescriptorPool);  // its sets may still be in queued binds
+    g_tabla.vkUpdateDescriptorSets = &UpdateDescriptorSets;
+    g_causas.push_back({"vkUpdateDescriptorSets (not queued)", &g_updates_esperados});
     FH2_VACIAR(vkDestroyBuffer);
     FH2_VACIAR(vkDestroyDescriptorPool);
     FH2_VACIAR(vkDestroyFramebuffer);
     FH2_VACIAR(vkDestroyImage);
-    FH2_VACIAR(vkDestroyImageView);
+    g_tabla.vkDestroyImageView = &DestroyImageView;
+    g_causas.push_back({"vkDestroyImageView (not queued)", &g_vistas_esperadas});
     FH2_VACIAR(vkDestroyPipeline);
     FH2_VACIAR(vkDestroyRenderPass);
 #undef FH2_VACIAR
