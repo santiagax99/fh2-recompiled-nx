@@ -8,8 +8,10 @@
 // the frame loop that only gave the Xbox 360's cores to another thread (as Black's frame throttle did, see
 // ../referencias/Black-Android/src/game/hooks.cpp) show up here as a steady cost per second.
 
+#if defined(__linux__)
 #include <sys/syscall.h>
 #include <unistd.h>
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -93,7 +95,9 @@ void Measure(Kind kind, PPCContext& ctx, Call call) {
   Site& site = g_sites[uint64_t(kind) << 62 | uint64_t(argument) << 32 | return_address];
   site.calls++;
   site.ns += uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count());
-  site.tid = static_cast<long>(syscall(SYS_gettid));
+#if defined(__linux__)
+  site.tid = static_cast<long>(syscall(SYS_gettid));  // elsewhere the report shows "?" for the thread
+#endif
   ReportIfDue(end);
 }
 
