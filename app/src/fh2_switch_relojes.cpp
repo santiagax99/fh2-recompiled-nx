@@ -4,8 +4,8 @@
 // The boost: the docked rates, CPU 1785 / GPU 768 / memory 1600 MHz, in both modes. The docked profile already
 // runs the GPU at 768 and the memory at 1600, so docked it adds the CPU (1020 -> 1785 MHz); handheld it also takes
 // the GPU from 307.2 and the memory from 1331.2. The game is far below full speed on both walls (the emulated GPU's
-// command processor and the draws), so it is on by default: more heat and battery, fh2_switch_boost=false turns it
-// off, fh2_switch_boost_docked_only=true keeps handheld at the system's clocks.
+// command processor and the draws), but it costs heat and battery, so it is off by default: fh2_switch_boost=true
+// turns it on, fh2_switch_boost_docked_only=true then keeps handheld at the system's clocks.
 //
 // fh2_switch_cpu_mhz / _gpu_mhz / _mem_mhz choose other rates (the closest the hardware lists, never above the
 // request; capped at 1785 / 921.6 / 1600 MHz). Through clkrst (8.0.0+) or pcv, as sys-clk does; the old rates
@@ -29,10 +29,13 @@
 
 #include <rex/cvar.h>
 #include <rex/logging.h>
+#include <rex/ui/switch_apm.h>
 
 #include "fh2_switch_relojes.h"
 
-REXCVAR_DEFINE_BOOL(fh2_switch_boost, true, "FH2",
+REXCVAR_DECLARE(int32_t, nfsmw_switch_gpu_mhz);
+
+REXCVAR_DEFINE_BOOL(fh2_switch_boost, false, "FH2",
                     "Switch: run the CPU, GPU and memory at the docked rates (1785 / 768 / 1600 MHz) in both "
                     "modes (app/src/fh2_switch_relojes.cpp)")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
@@ -196,7 +199,30 @@ void Iniciar() {
   g_mod[1].quer_hz = Pedido(REXCVAR_GET(fh2_switch_gpu_mhz), boost, g_mod[1]);
   g_mod[2].quer_hz = Pedido(REXCVAR_GET(fh2_switch_mem_mhz), boost, g_mod[2]);
   if (!g_mod[0].quer_hz && !g_mod[1].quer_hz && !g_mod[2].quer_hz) {
-    REXLOG_INFO("[relogios] system clocks (fh2_switch_boost off)");
+    // Horizon's own 460.8 MHz handheld GPU profile, the one retail games ask for (nfsmw_switch_gpu_mhz, 0 = off).
+    RexSwitchApmPedirGpuMhz(REXCVAR_GET(nfsmw_switch_gpu_mhz));
+    RexSwitchApmAplicar();
+    ApmPerformanceMode modo = ApmPerformanceMode_Invalid;
+    uint32_t config = 0, gpu = 0, mem = 0;
+    const Result rc_modo = apmGetPerformanceMode(&modo);
+    const Result rc_config = apmGetPerformanceConfiguration(modo, &config);
+    const Result rc_clk = clkrstInitialize();
+    if (R_SUCCEEDED(rc_clk)) {
+      ClkrstSession sesion{};
+      if (R_SUCCEEDED(clkrstOpenSession(&sesion, PcvModuleId_GPU, 3))) {
+        clkrstGetClockRate(&sesion, &gpu);
+        clkrstCloseSession(&sesion);
+      }
+      if (R_SUCCEEDED(clkrstOpenSession(&sesion, PcvModuleId_EMC, 3))) {
+        clkrstGetClockRate(&sesion, &mem);
+        clkrstCloseSession(&sesion);
+      }
+      clkrstExit();
+    }
+    REXLOG_INFO("[relogios] system clocks (fh2_switch_boost off); handheld GPU profile asked: {} MHz; now mode {}, "
+                "configuration {:08X}, GPU {} MHz, memory {} MHz (apm {:X} {:X}, clkrst {:X})",
+                REXCVAR_GET(nfsmw_switch_gpu_mhz), int(modo), config, gpu / 1000000u, mem / 1000000u, rc_modo,
+                rc_config, rc_clk);
     return;
   }
   g_so_docked = REXCVAR_GET(fh2_switch_boost_docked_only);

@@ -74,7 +74,7 @@ class Fh2App : public rex::ReXApp {
   // void OnPostLoadXexImage() override {}
   void OnPostSetup() override {
 #if REX_PLATFORM_SWITCH
-    fh2::relojes::Iniciar();  // fh2_switch_relojes.cpp: the docked clocks in both modes unless fh2_switch_boost is off
+    fh2::relojes::Iniciar();  // fh2_switch_relojes.cpp: the docked clocks if fh2_switch_boost is on
 #endif
     Fh2PerfilStart();  // fh2_perfil.cpp, off unless fh2_perfil_s is set
     // Grass, objects, reflections, shadows and crowd at the launcher's factors (fh2_mundo_*), before the game runs.
