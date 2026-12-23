@@ -5,6 +5,9 @@ Switch. The other changes are only tested on Linux.
 
 ## Not released
 
+- Faster start: the program looked up each replaced sound bank several times on the SD card and wrote a log line for it.
+  With 1019 banks that took 23 seconds of black screen on the Switch. Measured in a console log: the banks now take 1.4
+  seconds, and the first frame comes after about 8.5 seconds. Before, it came after about 36 seconds.
 - The minimap no longer breaks for single frames. The game got the signal that a draw was done before the copy thread had
   read the vertices of that draw, so icons showed the vertices of other icons. Tested on the console in a race.
 - Fewer stutters while you drive: the program saves its pipeline cache on a loading screen, or after ten minutes. Each save

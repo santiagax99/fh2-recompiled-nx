@@ -97,11 +97,9 @@ size_t HostPathDevice::AplicarSubstituicoes(const std::filesystem::path& pasta) 
     if (!it->is_regular_file(ec)) {
       continue;
     }
-    const auto relativo = std::filesystem::relative(it->path(), pasta, ec);
-    if (ec) {
-      continue;
-    }
-    std::string guest = rex::path_to_utf8(relativo);
+    // lexically_relative: std::filesystem::relative resolves both paths on the card for each file, and with the
+    // log line per file 1019 sound banks took 23 s of a black screen at each start on the Switch.
+    std::string guest = rex::path_to_utf8(it->path().lexically_relative(pasta));
     std::replace(guest.begin(), guest.end(), '/', '\\');
     auto* entrada = dynamic_cast<HostPathEntry*>(root_entry_->ResolvePath(guest));
     if (!entrada || (entrada->attributes() & kFileAttributeDirectory)) {
@@ -109,7 +107,6 @@ size_t HostPathDevice::AplicarSubstituicoes(const std::filesystem::path& pasta) 
       continue;
     }
     entrada->Redirigir(it->path(), uint64_t(it->file_size(ec)));
-    REXFS_INFO("[io] substituido: {} ({} bytes, de {})", guest, entrada->size(), rex::path_to_utf8(it->path()));
     ++substituidos;
   }
   return substituidos;
