@@ -6855,10 +6855,20 @@ class DibujosVulkanImpl final : public DibujosVulkan {
     // recents screen, which kills the process: a pipeline that took long to compile (Turnip took 1.9 s on one
     // on the Moto G9 Play) is saved soon, 5 s after the previous save at the earliest, so a burst of them is
     // one save.
+    // A save writes about 20 MB to the SD card for one to two seconds. In that time the ring's log lines and the
+    // game's file reads wait for the card: frames of 65 to 290 ms on the Switch, at each save. So a save waits for a
+    // second with few draws (a loading screen), or for ten minutes.
+    const auto ahora_guardado = std::chrono::steady_clock::now();
+    if (ahora_guardado - segundo_guardado_ >= std::chrono::seconds(1)) {
+      segundo_ligero_ = dibujados_ - dibujados_segundo_guardado_ < 6000;  // a race or a menu: over 20,000
+      segundo_guardado_ = ahora_guardado;
+      dibujados_segundo_guardado_ = dibujados_;
+    }
     if (pipelines_sin_guardar_) {
-      const auto desde_guardado = std::chrono::steady_clock::now() - cache_guardada_;
-      if (pipelines_sin_guardar_ >= 64 || desde_guardado >= std::chrono::seconds(60) ||
-          (pipeline_lento_sin_guardar_ && desde_guardado >= std::chrono::seconds(5))) {
+      const auto desde_guardado = ahora_guardado - cache_guardada_;
+      if ((segundo_ligero_ || desde_guardado >= std::chrono::minutes(10)) &&
+          (pipelines_sin_guardar_ >= 64 || desde_guardado >= std::chrono::seconds(60) ||
+           (pipeline_lento_sin_guardar_ && desde_guardado >= std::chrono::seconds(5)))) {
         pipeline_lento_sin_guardar_ = false;
         GuardarCachePipelines();
       }
@@ -9679,7 +9689,7 @@ class DibujosVulkanImpl final : public DibujosVulkan {
       std::filesystem::remove(carpeta / kFicheroListaVieja, sin_importancia);
       ficheros_viejos_ = false;
     }
-    if (guardados_cache_++ < 8) {
+    if (guardados_cache_++ < 64) {
       REXLOG_INFO("[nativo] C6: pipelines guardados ({} KB de cache y {} en la lista del precalentado, en {} ms, desde "
                   "su hilo{})",
                   escrito_cache_.size() >> 10,
@@ -16877,6 +16887,10 @@ class DibujosVulkanImpl final : public DibujosVulkan {
   uint32_t guardados_cache_ = 0;
   size_t bytes_cache_guardados_ = 0;  // size of the last file read or saved
   std::chrono::steady_clock::time_point cache_guardada_{};
+  // The last whole second and its draws: a save waits for a light one (AntesDeEnviar).
+  std::chrono::steady_clock::time_point segundo_guardado_{};
+  uint64_t dibujados_segundo_guardado_ = 0;
+  bool segundo_ligero_ = false;
   // Thread that writes the pipeline cache to disk (EscritorCacheMain). It is persistent, because on
   // Horizon detach() closes the game, and wake-ups are decided with the lock held.
   std::thread escritor_cache_;
