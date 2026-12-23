@@ -142,8 +142,8 @@ if(REXGLUE_FIDELITYFX_SOURCE_DIR AND EXISTS "${REXGLUE_FIDELITYFX_SOURCE_DIR}/sd
         "${REXGLUE_FIDELITYFX_SOURCE_DIR}/ffx-api/include"
     )
     target_compile_definitions(rexui PRIVATE REX_HAS_FIDELITYFX_SDK=1)
-elseif(ANDROID)
-    # Android: spatial CAS and FSR 1.0 without the FidelityFX SDK. Their
+elseif(ANDROID OR REXGLUE_PLATFORM_SWITCH OR (UNIX AND NOT APPLE))
+    # Android, Switch and Linux: spatial CAS and FSR 1.0 without the FidelityFX SDK. Their
     # shaders are vendored (ui/shaders/vulkan_spirv/guest_output_ffx_*) and
     # their constants are local (rex/ui/presenter.h); only the temporal
     # FSR 2/3 path needs the SDK runtime, which stays off (no
