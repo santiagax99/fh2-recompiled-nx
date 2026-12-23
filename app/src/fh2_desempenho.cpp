@@ -308,6 +308,59 @@ REX_HOOK_RAW(sub_82417A20) {
   __imp__sub_82417A20(ctx, base);
 }
 
+// SOUND MIXER BLOCK (sub_830753C8, FMOD Ex's System::setDSPBufferSize: r4 block length in samples, r5 blocks)
+//
+// The game asks for 8 blocks of 256 samples: the mixer thread walks the whole DSP graph 187 times a second, and on
+// the Switch that thread takes half a core or more. The length and the number are traded for each other, so the
+// samples mixed ahead (2048, the sound's latency) stay the same, and the walks per second go down with the block.
+// The game changes volumes and pitches once per block: at 512 samples, every 10.7 ms instead of 5.3.
+REXCVAR_DEFINE_INT32(fh2_audio_bloque, 256, "FH2",
+                     "Samples per block of the game's sound mixer: 256 (the game's own), 512 or 1024. Longer blocks "
+                     "take less CPU (app/src/fh2_desempenho.cpp)")
+    .lifecycle(rex::cvar::Lifecycle::kRequiresRestart);
+
+REX_EXTERN(__imp__sub_830753C8);
+
+REX_HOOK_RAW(sub_830753C8) {
+  const uint32_t length = uint32_t(REXCVAR_GET(fh2_audio_bloque));
+  const uint32_t total = ctx.r4.u32 * ctx.r5.u32;
+  if ((length == 512 || length == 1024) && ctx.r4.u32 == 256 && total % length == 0 && total / length >= 2) {
+    ctx.r4.u64 = length;
+    ctx.r5.u64 = total / length;
+  }
+  REXLOG_INFO("[fh2] sound mixer: {} blocks of {} samples", ctx.r5.u32, ctx.r4.u32);
+  __imp__sub_830753C8(ctx, base);
+}
+
+// The game asks FMOD for 75 software voices (sub_8306E648, System::setSoftwareChannels). A limit of 32 or 16 did not
+// change any thread's CPU time at the festival (Linux, 2026-12-23), so there is no setting for it. The mixer works
+// in 6 channels (5.1): the reverb below gets 6 in and 6 out.
+//
+// The read callback of the game's own DSP in that graph, a reverb: r3 state, r4 input, r5 output (interleaved
+// floats), r6 samples, r7 and r8 channels in and out. Its work buffers hold 256 samples (a longer block read past
+// them, a null pointer), so it gets a longer block in pieces of that length.
+REX_EXTERN(__imp__sub_8302CA08);
+
+REX_HOOK_RAW(sub_8302CA08) {
+  constexpr uint32_t kPiece = 256;
+  const PPCRegister state = ctx.r3, in_channels = ctx.r7, out_channels = ctx.r8;
+  const uint64_t return_address = ctx.lr;
+  const uint32_t input = ctx.r4.u32, output = ctx.r5.u32, samples = ctx.r6.u32;
+  for (uint32_t done = 0; done < samples; done += kPiece) {
+    ctx.r3 = state;
+    ctx.r4.u64 = input + done * in_channels.u32 * 4;
+    ctx.r5.u64 = output + done * out_channels.u32 * 4;
+    ctx.r6.u64 = std::min(kPiece, samples - done);
+    ctx.r7 = in_channels;
+    ctx.r8 = out_channels;
+    ctx.lr = return_address;
+    __imp__sub_8302CA08(ctx, base);
+    if (ctx.r3.u32 != 0) {
+      return;  // an FMOD error
+    }
+  }
+}
+
 // RENDER MODE (investigation): the game's table of render setups at 0x833E9380 (0x4D0 bytes each: name, width,
 // height, MSAA level, tile count, tile rects): 0 "1280x720 4xMSAA Horizontal Split" (the default), 1 "1280x720
 // 2xMSAA Horizontal Split", 2 "1280x720 1xMSAA No Split", 3 "Largest 2xMSAA No Split" (1120x584). The index is at
