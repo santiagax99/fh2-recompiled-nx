@@ -1,0 +1,134 @@
+# Settings of FH2-nx (Forza Horizon 2 on the Nintendo Switch).
+#
+# This file goes next to the program: sdmc:/switch/fh2/fh2.toml. The program reads it once, at start.
+# A line that starts with # is off, and the program then uses the default value.
+# The lines without a # are the configuration that we tested most on the console: 75 % resolution and less detail.
+# "Not tested" means that nobody tried the setting on the console with this game.
+
+# ---- Renderer -------------------------------------------------------------------------------------------------------
+
+# "nativo": the native Vulkan renderer. It needs fh2_shaders.nfsp next to the program.
+# "xenos":  the emulated Xbox 360 GPU, the program's default. It ran at 1.2 fps on the console.
+nfsmw_renderizador = "nativo"
+
+# Resolution of the 3D scene, in percent of 1280x720. 12 to 100, default 100.
+fh2_nativo_escala = 75
+
+# How the picture is scaled to the screen: "bilinear" (default), "cas" (sharper) or "fsr" (FSR 1.0).
+# FSR draws a light edge around clouds.
+present_effect = "cas"
+
+# More sharpness for "cas". 0.0 (default) to 1.0.
+present_cas_additional_sharpness = 1.0
+
+# Smooth the jagged edges: "apagado" (off, default) or "fxaa". Not tested.
+# nfsmw_antialiasing = "fxaa"
+
+# MSAA of the 3D scene: 0 (off, default), 2 or 4. Not tested.
+# fh2_nativo_msaa = 2
+
+# Anisotropic filter of the textures: 0 (default, as on the Xbox 360), 2, 4, 8 or 16. Not tested.
+# nfsmw_nativo_anisotropico = 4
+
+# Resolution of the shadow maps in percent. 0 (no shadows) to 100 (default). Not tested.
+# nfsmw_nativo_sombras_escala = 64
+
+# ---- Detail of the world ----------------------------------------------------------------------------------------------
+# 1.0 is the distance of the Xbox 360 and the default. More detail costs speed.
+
+# How far objects keep their detail. 0.25 to 4.0.
+fh2_mundo_objetos = 0.5
+
+# How many people, and how far. 0 (none) to 4.0.
+fh2_mundo_multidao = 0.0
+
+# What the reflections on the cars show. 0 (no live reflections) to 4.0.
+fh2_mundo_reflexos = 0.0
+
+# How far bushes and grass are drawn. 0 (none) to 4.0.
+fh2_mundo_grama = 0.5
+
+# How far shadows reach. 0 (none) to 4.0.
+fh2_mundo_sombras = 0.5
+
+# ---- Speed ------------------------------------------------------------------------------------------------------------
+
+# The depth-only pass that the game draws before the scene. true is the program's default.
+# false saves about 2 ms of CPU and 2 ms of GPU time in each frame. The daylight pictures show no difference.
+# Night, rain and smoke are not checked. If something looks wrong there, set true.
+fh2_nativo_profundidad_previa = false
+
+# Send the work to the GPU in parts, every N draws. 0 is off. The program's default is 250.
+fh2_nativo_envio_parcial = 0
+
+# GPU clock in handheld mode: 460 (default), 384, or 0 (leave the clock of the system).
+# 460.8 MHz is a profile of the console's own system, not an overclock.
+# nfsmw_switch_gpu_mhz = 460
+
+# Overclock. Off by default. It gives more heat and uses more battery.
+# true runs the CPU at 1785 MHz, the GPU at 768 MHz and the memory at 1600 MHz, also in handheld mode.
+# fh2_switch_boost = true
+# The same, but only while the console is docked.
+# fh2_switch_boost_docked_only = true
+# Other clocks in MHz. 0 (default) leaves the choice to fh2_switch_boost or to the system.
+# fh2_switch_cpu_mhz = 0
+# fh2_switch_gpu_mhz = 0
+# fh2_switch_mem_mhz = 0
+# Set these clocks also while sys-clk or Horizon OC runs.
+# fh2_switch_clock_force = true
+
+# Size of the vertex cache in MB, 8 to 192. 0 (default) is automatic: 192 on the Switch.
+# fh2_nativo_cache_vertices_mb = 0
+
+# Faces of the reflection cube that are drawn again in each frame, 1 to 6 (default). Fewer faces gave no more fps.
+# fh2_reflexo_faces = 6
+
+# ---- Game -------------------------------------------------------------------------------------------------------------
+
+# Language, if your copy of the game has it:
+# 1 English (default), 2 Japanese, 3 German, 4 French, 5 Spanish, 6 Italian, 7 Korean, 8 Chinese (traditional),
+# 9 Portuguese, 10 Chinese (simplified), 11 Polish, 12 Russian
+user_language = 1
+
+# The gamertag that the game shows, up to 15 characters. Empty uses the name of the profile.
+# user_gamertag = ""
+
+# ---- Sound ------------------------------------------------------------------------------------------------------------
+
+# Folder with files that replace the game's files. The program uses the folder "overrides" next to it when this line is
+# off and the folder exists. The PCM sound banks go there (docs/game-files.md).
+# game_data_overrides = "/switch/fh2/overrides"
+
+# No sound.
+# audio_mute = true
+
+# Samples in one block of the sound mixer: 256 (default, the game's own size), 512 or 1024.
+# Longer blocks use a little less CPU, but the sound between 2 and 12 kHz was about 2 dB lower on Linux. Not tested.
+# fh2_audio_bloque = 512
+
+# ---- Controller -------------------------------------------------------------------------------------------------------
+
+# false (default): the buttons by letter, so A accepts and B goes back.
+# true: the buttons by position, as on an Xbox pad.
+# input_xbox_layout = true
+
+# Vibration. Off by default. Not tested.
+# input_vibracion = true
+
+# ---- Log --------------------------------------------------------------------------------------------------------------
+
+# The program writes sdmc:/switch/fh2/logs/fh2_NNN.log. Levels: "trace", "debug", "info" (default), "warn", "error",
+# "critical", "off".
+# log_level = "info"
+
+# Number of log files that the program keeps (default 20), and the largest size of one file in MB (default 5).
+# log_max_files = 20
+# log_max_file_size_mb = 5
+
+# Publish the frame rate for console overlays that read it from SaltyNX. On by default.
+# nfsmw_switch_saltynx = true
+
+# ---- Experiments ------------------------------------------------------------------------------------------------------
+
+# A separate thread records the Vulkan commands. It gave no more fps on the console. Off by default.
+# fh2_nativo_grabador = true
