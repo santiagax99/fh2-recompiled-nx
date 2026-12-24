@@ -105,6 +105,10 @@ user_language = 1
 # No sound.
 # audio_mute = true
 
+# The game mixes its sound in stereo and not in 5.1. The mixer thread then uses about 36 % of a CPU core and not 52 %
+# (measured at the normal CPU clock). Off by default. Tested on the console in a race.
+# fh2_audio_estereo = true
+
 # Samples in one block of the sound mixer: 256 (default, the game's own size), 512 or 1024.
 # Longer blocks use a little less CPU, but the sound between 2 and 12 kHz was about 2 dB lower on Linux. Not tested.
 # fh2_audio_bloque = 512

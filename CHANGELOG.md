@@ -5,6 +5,9 @@ Switch. The other changes are only tested on Linux.
 
 ## Not released
 
+- Option, off by default: the game mixes its sound in stereo and not in 5.1 (`fh2_audio_estereo`). The mixer thread uses
+  about 36 % of a CPU core and not 52 %, measured at the normal CPU clock. The engine and the exhaust of your car keep the
+  level that they have in 5.1. Tested on the console in a race.
 - Faster start: the program looked up each replaced sound bank several times on the SD card and wrote a log line for it.
   With 1019 banks that took 23 seconds of black screen on the Switch. Measured in a console log: the banks now take 1.4
   seconds, and the first frame comes after about 8.5 seconds. Before, it came after about 36 seconds.
