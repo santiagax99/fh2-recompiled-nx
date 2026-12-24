@@ -59,8 +59,18 @@ NX_NORETURN void __libnx_exit(int rc);
 #include <imgui.h>
 
 #include <algorithm>
+#include <cfloat>
+#include <chrono>
 #include <filesystem>
+#include <mutex>
+#include <string>
 #include <string_view>
+
+#include <thread>
+
+#include <rex/startup_tick.h>
+#include <rex/ui/presenter.h>
+#include <rex/ui/startup_stage.h>
 
 REXCVAR_DEFINE_STRING(gpu_plugin, "", "GPU",
                       "GPU emulation plugin to load at startup (e.g. 'xenos'); empty disables "
@@ -70,6 +80,107 @@ REXCVAR_DEFINE_STRING(gpu_plugin, "", "GPU",
 REXCVAR_DECLARE(bool, achievement_toast_test);  // defined in overlay/achievement_toast.cpp
 
 namespace rex {
+
+namespace {
+
+using StartupClock = std::chrono::steady_clock;
+std::mutex g_startup_stage_mutex;
+std::string g_startup_stage;
+StartupClock::time_point g_startup_stage_set;
+// The part of the progress bar the stage fills, and the time it is expected to take. Under the mutex.
+float g_startup_from = 0.0f, g_startup_to = 0.0f, g_startup_expected_s = 1.0f;
+
+// Draws the startup stage and a progress bar in the middle of the window. The bar is a clock: it fills the
+// stage's part over the time the stage took on the Switch. It closes itself when the stage is cleared (the
+// app's renderer does that at the first game frame) or 30 s after the last stage: a registered dialog makes
+// the presenter paint from the UI thread (see LaunchModule), so it must not stay.
+class StartupStageDialog final : public ui::ImGuiDialog {
+ public:
+  explicit StartupStageDialog(ui::ImGuiDrawer* imgui_drawer) : ImGuiDialog(imgui_drawer) {}
+
+ protected:
+  void OnDraw(ImGuiIO& io) override {
+    std::string text;
+    float done;
+    {
+      std::lock_guard<std::mutex> lock(g_startup_stage_mutex);
+      const std::chrono::duration<float> elapsed = StartupClock::now() - g_startup_stage_set;
+      if (elapsed.count() > 30.0f) {
+        g_startup_stage.clear();
+      }
+      text = g_startup_stage;
+      done = g_startup_from +
+             (g_startup_to - g_startup_from) * std::min(elapsed.count() / g_startup_expected_s, 1.0f);
+    }
+    if (text.empty()) {
+      g_startup_tick.store(nullptr, std::memory_order_relaxed);
+      Close();
+      return;
+    }
+    constexpr ImU32 kWhite = IM_COL32(255, 255, 255, 255);
+    ImFont* font = ImGui::GetFont();
+    const float size = io.DisplaySize.y / 22.0f;  // 33 pixels on a 720 line screen: readable in the hand
+    const ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text.c_str());
+    const float top = (io.DisplaySize.y - extent.y) * 0.5f;
+    ImDrawList* list = ImGui::GetForegroundDrawList();
+    list->AddText(font, size, ImVec2((io.DisplaySize.x - extent.x) * 0.5f, top), kWhite, text.c_str());
+    const float width = io.DisplaySize.x * 0.4f, height = size * 0.3f;
+    const ImVec2 bar((io.DisplaySize.x - width) * 0.5f, top + extent.y + size * 0.6f);
+    list->AddRect(bar, ImVec2(bar.x + width, bar.y + height), kWhite);
+    list->AddRectFilled(bar, ImVec2(bar.x + width * done, bar.y + height), kWhite);
+  }
+};
+
+// The presenter of the window, from SetupPresentation, and the UI thread. Used during the startup only.
+ui::Presenter* g_startup_presenter = nullptr;
+std::thread::id g_startup_ui_thread;
+StartupClock::time_point g_startup_painted;  // the UI thread only
+
+// rex::StartupTick during the startup: the long loops of the UI thread repaint the bar, 10 times a second.
+void StartupRepaint() {
+  if (std::this_thread::get_id() != g_startup_ui_thread) {
+    return;
+  }
+  const auto now = StartupClock::now();
+  if (now - g_startup_painted < std::chrono::milliseconds(100)) {
+    return;
+  }
+  g_startup_painted = now;
+  g_startup_presenter->PaintFromUIThread(true);
+}
+
+// Shows a stage of the startup at once: the UI thread is busy until the game runs, so nothing else paints.
+// The stage fills the bar up to `to` (0 to 1) over `expected_s` seconds.
+void ShowStartupStage(ui::ImGuiDrawer* imgui_drawer, std::string_view text, float to, float expected_s) {
+  if (!imgui_drawer || !g_startup_presenter) {
+    return;
+  }
+  static bool created = false;
+  if (!created) {
+    created = true;
+    new StartupStageDialog(imgui_drawer);  // deletes itself when it closes
+    g_startup_ui_thread = std::this_thread::get_id();
+    g_startup_tick.store(&StartupRepaint, std::memory_order_relaxed);
+  }
+  {
+    std::lock_guard<std::mutex> lock(g_startup_stage_mutex);
+    g_startup_from = g_startup_to;
+    g_startup_to = to;
+    g_startup_expected_s = expected_s;
+  }
+  ui::SetStartupStage(text);
+  REXLOG_INFO("Startup stage: {}", text);
+  g_startup_painted = StartupClock::now();
+  g_startup_presenter->PaintFromUIThread(true);
+}
+
+}  // namespace
+
+void ui::SetStartupStage(std::string_view text) {
+  std::lock_guard<std::mutex> lock(g_startup_stage_mutex);
+  g_startup_stage = text;
+  g_startup_stage_set = StartupClock::now();
+}
 
 // --- ReXApp ---
 
@@ -273,6 +384,8 @@ bool ReXApp::ConstructRuntime(const PathConfig& paths) {
     runtime_->set_imgui_drawer(imgui_drawer_.get());
   }
 
+  // The parts and times are those of the Switch (console log of 2026-12-24): 8.4 s, 2.4 s, then the game.
+  ShowStartupStage(imgui_drawer_.get(), "Reading game files...", 0.7f, 8.5f);
   auto status = runtime_->Setup(ppc_info_, std::move(config_));
   if (XFAILED(status)) {
     REXLOG_ERROR("Runtime setup failed: {:08X}", status);
@@ -329,6 +442,7 @@ bool ReXApp::ConstructRuntime(const PathConfig& paths) {
     }
   }
 
+  ShowStartupStage(imgui_drawer_.get(), "Loading the game code...", 0.9f, 2.5f);
   status = runtime_->LoadXexImage(xex_image);
   if (XFAILED(status)) {
     auto msg = fmt::format("Failed to load XEX ({}): {:08X}", xex_image, status);
@@ -347,6 +461,7 @@ bool ReXApp::ConstructRuntime(const PathConfig& paths) {
   }
 
   OnPostSetup();
+  ShowStartupStage(imgui_drawer_.get(), "Starting the game...", 1.0f, 2.0f);
 
   return true;
 }
@@ -420,6 +535,7 @@ bool ReXApp::SetupPresentation() {
       }
     }
     window_->SetPresenter(presenter);
+    g_startup_presenter = presenter;
   } else if (!graphics_system) {
     // Detached mode: the app brings its own renderer and drives its own paint
     // loop. ReXApp owns the returned drawer via immediate_drawer_.

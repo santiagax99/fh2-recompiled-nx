@@ -5,6 +5,8 @@ Switch. The other changes are only tested on Linux.
 
 ## Not released
 
+- The start shows what the program does: a line of text ("Reading game files...") with a progress bar, until the first
+  image of the game. The bar shows the usual time of each stage, not the exact progress. Tested on the console.
 - Option, off by default: the game mixes its sound in stereo and not in 5.1 (`fh2_audio_estereo`). The mixer thread uses
   about 36 % of a CPU core and not 52 %, measured at the normal CPU clock. The engine and the exhaust of your car keep the
   level that they have in 5.1. Tested on the console in a race.

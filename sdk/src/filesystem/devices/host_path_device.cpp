@@ -19,6 +19,7 @@
 #include <rex/filesystem/devices/host_path_device.h>
 #include <rex/logging.h>
 #include <rex/math.h>
+#include <rex/startup_tick.h>
 #include <rex/string/utf8.h>
 
 namespace rex::filesystem {
@@ -94,6 +95,7 @@ size_t HostPathDevice::AplicarSubstituicoes(const std::filesystem::path& pasta) 
   size_t substituidos = 0;
   for (auto it = std::filesystem::recursive_directory_iterator(pasta, ec);
        !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec)) {
+    rex::StartupTick();
     if (!it->is_regular_file(ec)) {
       continue;
     }
@@ -221,6 +223,7 @@ void HostPathDevice::PopulateEntry(HostPathEntry* parent_entry) {
                                        parent_entry->host_path() / child_info.name, child_info);
     parent_entry->children_.push_back(std::unique_ptr<Entry>(child));
     g_entradas_en_arbol.fetch_add(1, std::memory_order_relaxed);
+    rex::StartupTick();
 
     if (child_info.type == rex::filesystem::FileInfo::Type::kDirectory) {
       PopulateEntry(child);

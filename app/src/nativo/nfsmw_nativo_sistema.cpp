@@ -52,6 +52,7 @@
 #include <rex/system/xvideo.h>
 #include <rex/thread.h>
 #include <rex/ui/presenter.h>
+#include <rex/ui/startup_stage.h>
 #include <rex/ui/vulkan/device.h>
 #include <rex/ui/vulkan/presenter.h>
 #include <rex/ui/vulkan/provider.h>
@@ -4271,6 +4272,12 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
       tiempo_presentar_ns_ += NanosegundosDesde(inicio);
       ++presentaciones_medidas_;
       if (presentado) {
+        // The first game image: the startup stage line goes away (only this thread presents).
+        static bool etapa_quitada = false;
+        if (!etapa_quitada) {
+          etapa_quitada = true;
+          rex::ui::SetStartupStage({});
+        }
         return;
       }
     }
