@@ -41,6 +41,34 @@ REXCVAR_DEFINE_BOOL(protect_on_release, false, "Memory",
 
 REXCVAR_DEFINE_BOOL(scribble_heap, false, "Memory", "Scribble 0xCD into all allocated heap memory");
 
+#if REX_PLATFORM_SWITCH
+// The Switch has no read-only pages: a write-watched page is unmapped, and each guest load from it faults and is
+// emulated (about 9 us). With this on, the first load reports the page as written: the watch ends, the caches
+// that watched it copy their ranges again, and later loads cost nothing.
+REXCVAR_DEFINE_BOOL(switch_read_ends_watch, false, "Memory",
+                    "Switch: a guest read of a write-watched page ends the watch, as a write does")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+
+extern "C" void RexSwitchSetReadUnwatch(bool (*unwatch)(uint64_t host_address));
+
+namespace {
+rex::memory::Memory* g_read_unwatch_memory = nullptr;
+
+// Called by the fault handler (exception_handler_switch.cpp) for a read fault on a page without read access.
+// False when no watch covers the page: the handler then emulates the load as before.
+bool ReadUnwatch(uint64_t host_address) {
+  rex::memory::Memory* memory = g_read_unwatch_memory;
+  const auto* host = reinterpret_cast<const uint8_t*>(host_address);
+  if (host < memory->virtual_membase() || host >= memory->physical_membase()) {
+    return false;
+  }
+  // The exact page only, as a write of one byte.
+  return memory->TriggerPhysicalMemoryCallbacks(rex::thread::global_critical_region::AcquireDirect(),
+                                                memory->HostToGuestVirtual(host), 1, true, true);
+}
+}  // namespace
+#endif
+
 namespace rex::memory {
 
 uint32_t get_page_count(uint32_t value, uint32_t page_size, uint32_t page_size_shift) {
@@ -256,6 +284,13 @@ bool Memory::Initialize() {
     return false;
   }
   REXSYS_DEBUG("Installed MMIO handler for physical address translation");
+#if REX_PLATFORM_SWITCH
+  if (REXCVAR_GET(switch_read_ends_watch)) {
+    g_read_unwatch_memory = this;
+    RexSwitchSetReadUnwatch(&ReadUnwatch);
+    REXSYS_INFO("Memory: a read of a write-watched page ends its watch (switch_read_ends_watch)");
+  }
+#endif
 
   // ?
   uint32_t unk_phys_alloc;

@@ -521,6 +521,10 @@ constexpr uint32_t kEcDataAbortMask = 0b111110;
 constexpr uint32_t kEcDataAbort = 0b100100;  // 0x24 (lower EL) and 0x25 (same EL)
 constexpr uint32_t kEcUnknown = 0x00;        // undefined instructions arrive here
 
+// RexSwitchSetReadUnwatch: ends the write watch of the page at a host address, or returns false when the page
+// has none.
+std::atomic<bool (*)(uint64_t)> g_read_unwatch{nullptr};
+
 bool InGuestWindow(uint64_t addr) {
   const uint8_t* base = RexGmBase();
   if (!base) {
@@ -653,9 +657,25 @@ void WriteBack(const Exception& ex, const HostThreadContext& tc, ThreadException
      * again. It is still emulated through the shadow: see below for why treating it as a write
      * does not work.
      */
-    if (!is_write && hay_permiso && acceso == REX_GM_READ && EmulateViaShadow(ctx)) {
-      RexSwitchPerfCount(1);
-      RexResumeFromException(ctx);
+    if (!is_write && hay_permiso && acceso == REX_GM_READ) {
+      /*
+       * With RexSwitchSetReadUnwatch the first read of a watched page ends its watch, as a write does, and the
+       * load runs again on the mapped page: one fault for each watch instead of one for each load. The caches
+       * that watched the page see a write and copy its ranges again. Only when the page is writable afterwards:
+       * a page that is read-only for another reason is emulated as before.
+       */
+      if (auto* unwatch = g_read_unwatch.load(std::memory_order_relaxed); unwatch && unwatch(far)) {
+        size_t len = 0x1000;
+        RexGmAccess now = REX_GM_NONE;
+        if (RexGmQueryProtect(reinterpret_cast<uint8_t*>(far), &len, &now) && now == REX_GM_WRITE) {
+          RexSwitchPerfCount(2);
+          RexResumeFromException(ctx);
+        }
+      }
+      if (EmulateViaShadow(ctx)) {
+        RexSwitchPerfCount(1);
+        RexResumeFromException(ctx);
+      }
     }
 
     /* (2) Committed, but not yet mapped in this view. */
@@ -807,6 +827,11 @@ void ExceptionHandler::Uninstall(Handler fn, void* data) {
  */
 extern "C" void __libnx_exception_handler(ThreadExceptionDump* ctx) {
   rex::arch::HandleSwitchException(ctx);
+}
+
+// Off (null) by default. See HandleSwitchException, point (1).
+extern "C" void RexSwitchSetReadUnwatch(bool (*unwatch)(uint64_t host_address)) {
+  rex::arch::g_read_unwatch.store(unwatch, std::memory_order_relaxed);
 }
 
 #endif  // REX_PLATFORM_SWITCH

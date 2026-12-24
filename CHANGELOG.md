@@ -5,6 +5,9 @@ Switch. The other changes are only tested on Linux.
 
 ## Not released
 
+- Option for the Switch, off by default: a read of a memory page that the renderer watches ends the watch
+  (`switch_read_ends_watch`). Before, the program emulated each of these reads. In a race on the console, 7800 to 12900
+  emulated reads per second fell to 0, and the game thread went from 60 to 49 % of a core. The frame rate stayed the same.
 - The screen stays black until the first image of the game. A blue test color filled it for about 5 seconds before the
   first logo.
 - The start shows what the program does: a line of text ("Reading game files...") with a progress bar, until the first

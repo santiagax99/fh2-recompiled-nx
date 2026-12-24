@@ -139,3 +139,7 @@ user_language = 1
 
 # A separate thread records the Vulkan commands. It gave no more fps on the console. Off by default.
 # fh2_nativo_grabador = true
+
+# The first read of a memory page that the renderer watches ends the watch. The game thread then uses about 49 % of a CPU
+# core and not 60 % (measured at the normal CPU clock). It gave no more fps in a race on the console. Off by default.
+# switch_read_ends_watch = true
