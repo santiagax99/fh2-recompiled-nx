@@ -4252,7 +4252,7 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
   // --- Presentacion de prueba -------------------------------------------------
 
   void Presentar() {
-    const uint64_t swap = swaps_.fetch_add(1, std::memory_order_relaxed) + 1;
+    swaps_.fetch_add(1, std::memory_order_relaxed);
     g_swaps_nativos.fetch_add(1, std::memory_order_relaxed);
     contador_.fetch_add(1, std::memory_order_relaxed);
     if (!presenter_) {
@@ -4283,12 +4283,12 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
     }
     presenter_->RefreshGuestOutput(
         kSalidaAncho, kSalidaAlto, kSalidaAncho, kSalidaAlto,
-        [this, swap](rex::ui::Presenter::GuestOutputRefreshContext& contexto) {
-          return LimpiarSalida(static_cast<ContextoSalida&>(contexto), swap);
+        [this](rex::ui::Presenter::GuestOutputRefreshContext& contexto) {
+          return LimpiarSalida(static_cast<ContextoSalida&>(contexto));
         });
   }
 
-  bool LimpiarSalida(ContextoSalida& contexto, uint64_t swap) {
+  bool LimpiarSalida(ContextoSalida& contexto) {
     const rex::ui::vulkan::VulkanDevice* dispositivo = provider_->vulkan_device();
     const auto& dfn = dispositivo->functions();
     const VkDevice device = dispositivo->device();
@@ -4390,13 +4390,9 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
     if (dfn.vkBeginCommandBuffer(comandos_, &inicio) != VK_SUCCESS) {
       return false;
     }
-    // Test color: green goes up and down with each Swap, so a capture
-    // tells a running game from a stalled one.
-    const float fase = float(swap % 240) / 239.0f;
+    // Black until the game has an image of its own. This was a blue test colour that changed with each Swap:
+    // on the console it filled the 5 s between the first Swap and the first logo video.
     VkClearValue color{};
-    color.color.float32[0] = 0.05f;
-    color.color.float32[1] = 0.10f + 0.40f * fase;
-    color.color.float32[2] = 0.35f;
     color.color.float32[3] = 1.0f;
     VkRenderPassBeginInfo pase{};
     pase.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
