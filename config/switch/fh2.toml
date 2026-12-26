@@ -84,7 +84,8 @@ fh2_nativo_envio_parcial = 0
 # fh2_nativo_cache_vertices_mb = 0
 
 # Faces of the reflection cube that are drawn again in each frame, 1 to 6 (default). Fewer faces are less work.
-fh2_reflexo_faces = 2
+# With 2 faces the reflections at the edge of your car flicker.
+fh2_reflexo_faces = 3
 
 # ---- Game -------------------------------------------------------------------------------------------------------------
 
