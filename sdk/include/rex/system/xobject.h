@@ -222,8 +222,10 @@ class XObject {
 
   // Stash native pointer into X_DISPATCH_HEADER
   static void StashHandle(X_DISPATCH_HEADER* header, uint32_t handle) {
-    header->wait_list_flink = kXObjSignature;
+    // The handle first, then the signature: GetNativeObject reads them without a lock, signature first.
     header->wait_list_blink = handle;
+    std::atomic_thread_fence(std::memory_order_seq_cst);
+    header->wait_list_flink = kXObjSignature;
   }
 
   static uint32_t TimeoutTicksToMs(int64_t timeout_ticks);

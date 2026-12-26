@@ -96,6 +96,11 @@ class ObjectTable {
   bool Resize(uint32_t new_capacity);
 
   rex::thread::global_critical_region global_critical_region_;
+  // Guards table_, table_capacity_ and each entry's object pointer against LookupObject, which takes only this
+  // mutex: with the global critical region a lookup waited behind every guest critical section (console
+  // profile, 2026-12-23). Writers hold the global region as before and take this one around the change itself.
+  // Nothing is called under it, so the order is always global region first, then this.
+  std::mutex table_mutex_;
   std::mutex name_mutex_;
   uint32_t table_capacity_ = 0;
   ObjectTableEntry* table_ = nullptr;

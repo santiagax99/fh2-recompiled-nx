@@ -380,9 +380,20 @@ object_ref<XObject> XObject::GetNativeObject(KernelState* kernel_state, void* na
   // We identify this by setting wait_list_flink to a magic value. When set,
   // wait_list_blink will hold a handle to our object.
 
-  auto global_lock = rex::thread::global_critical_region::AcquireDirect();
-
   auto header = reinterpret_cast<X_DISPATCH_HEADER*>(native_ptr);
+
+  // The common case without the global critical region: on the console about ten game threads waited for it
+  // here on each event set or wait. StashHandle stores the handle before the signature, so a signature seen
+  // here has its handle. A lookup that fails falls to the locked path below, which checks again.
+  if (header->wait_list_flink == kXObjSignature) {
+    std::atomic_thread_fence(std::memory_order_seq_cst);
+    uint32_t handle = header->wait_list_blink;
+    if (auto object = kernel_state->object_table()->LookupObject<XObject>(handle)) {
+      return object;
+    }
+  }
+
+  auto global_lock = rex::thread::global_critical_region::AcquireDirect();
 
   if (as_type == -1) {
     as_type = header->type;
