@@ -65,6 +65,8 @@ size_t RexGmCommittedBytes(void);
 size_t RexGmMappedBytes(void);
 /* 0 = sin probar, 1 = permisos (paginas vigiladas legibles), 2 = desmapeo. */
 int RexGmModoProteccion(void);
+/* Base of the guest memory window (guest_memory_switch.cpp). */
+uint8_t* RexGmBase(void);
 Result __real_threadCreate(Thread* t, ThreadFunc entry, void* arg, void* stack_mem,
                            size_t stack_sz, int prio, int cpuid);
 Result __real_threadClose(Thread* t);
@@ -265,6 +267,69 @@ void LimiteDeMapeo(u64* usado_mb, u64* tope_mb, u64* proceso_mb, u64* total_mb) 
 u64 g_base = 0, g_text_lo = 0, g_text_hi = 0;
 Thread g_thread;
 
+// Histogram of emulated reads: open-addressed tables, key 0 = empty, linear probing, probe limit 8.
+// Table A is keyed by the fault address page (far >> 12), table B by pc - image base.
+constexpr size_t kReadTableSize = 1024;
+constexpr size_t kReadProbeLimit = 8;
+struct ReadTable {
+  std::atomic<u64> key[kReadTableSize];
+  std::atomic<uint32_t> count[kReadTableSize];
+};
+ReadTable g_read_pages, g_read_pcs;
+std::atomic<uint32_t> g_read_overflow{0};
+
+void ReadTableAdd(ReadTable& t, u64 key) {
+  if (key == 0) {
+    key = 1;  // 0 means empty; a pc at image+0 or page 0 cannot be a real fault here
+  }
+  const size_t start = static_cast<size_t>((key * 0x9E3779B97F4A7C15ull) >> 54);  // top 10 bits
+  for (size_t i = 0; i < kReadProbeLimit; ++i) {
+    const size_t s = (start + i) & (kReadTableSize - 1);
+    u64 cur = t.key[s].load(std::memory_order_relaxed);
+    if (cur == 0 && t.key[s].compare_exchange_strong(cur, key, std::memory_order_relaxed)) {
+      cur = key;
+    }
+    if (cur == key) {
+      t.count[s].fetch_add(1, std::memory_order_relaxed);
+      return;
+    }
+  }
+  g_read_overflow.fetch_add(1, std::memory_order_relaxed);
+}
+
+// Prints the top 12 entries of a table and clears it. A fault racing with the clear may be lost or
+// miscounted: acceptable for a diagnostic.
+size_t ReadTableDump(std::string& out, ReadTable& t, bool is_page) {
+  struct Entry { u64 key; uint32_t count; };
+  std::vector<Entry> v;
+  for (size_t i = 0; i < kReadTableSize; ++i) {
+    const u64 k = t.key[i].load(std::memory_order_relaxed);
+    const uint32_t c = t.count[i].load(std::memory_order_relaxed);
+    if (k != 0 && c != 0) {
+      v.push_back({k, c});
+    }
+    t.count[i].store(0, std::memory_order_relaxed);
+    t.key[i].store(0, std::memory_order_relaxed);
+  }
+  std::sort(v.begin(), v.end(), [](const Entry& a, const Entry& b) { return a.count > b.count; });
+  const u64 gm = reinterpret_cast<u64>(RexGmBase());
+  for (size_t i = 0; i < v.size() && i < 12; ++i) {
+    char tmp[64];
+    if (is_page) {
+      const u64 addr = v[i].key << 12;
+      if (gm && addr >= gm) {
+        std::snprintf(tmp, sizeof(tmp), "%s +0x%" PRIx64 " %u", i ? "," : "", addr - gm, v[i].count);
+      } else {
+        std::snprintf(tmp, sizeof(tmp), "%s 0x%" PRIx64 " %u", i ? "," : "", addr, v[i].count);
+      }
+    } else {
+      std::snprintf(tmp, sizeof(tmp), "%s imagen+0x%" PRIx64 " %u", i ? "," : "", v[i].key, v[i].count);
+    }
+    out += tmp;
+  }
+  return v.size();
+}
+
 void Register(Handle h) {
   if (!h) {
     return;
@@ -405,6 +470,15 @@ void Report(u64 elapsed_ticks, u64 tick_freq, u64 counters_last[kCounterCount],
                                               : "sin probar"),
                 double(counters_now[20] - counters_last[20]) / seconds,
                 double(counters_now[19] - counters_last[19]) / seconds);
+  if (counters_now[1] != counters_last[1]) {
+    // Both tables are rendered first: the first line also carries the distinct counts.
+    std::string pcs, pages;
+    const size_t npcs = ReadTableDump(pcs, g_read_pcs, false);
+    const size_t npages = ReadTableDump(pages, g_read_pages, true);
+    std::fprintf(f, "     lecturas emuladas por pc:%s | %zu pcs, %zu paginas, %u sin sitio\n", pcs.c_str(),
+                 npcs, npages, g_read_overflow.exchange(0, std::memory_order_relaxed));
+    std::fprintf(f, "     lecturas emuladas por pagina:%s\n", pages.c_str());
+  }
   // Work the game sends to the GPU, per presented frame. One screen is
   // 1280x720 = 921,600 pixels.
   const auto delta = [&](unsigned id) { return double(counters_now[id] - counters_last[id]); };
@@ -1036,6 +1110,12 @@ void RexSwitchPerfResolution(unsigned ancho, unsigned alto) {
 // See g_intervalo_swap, next to the nwindowQueueBuffer wrapper. 0 = touch nothing (the normal case).
 void RexSwitchPerfIntervaloSwap(unsigned vblanks) {
   g_intervalo_swap.store(vblanks, std::memory_order_relaxed);
+}
+
+// Called from the fault handler: lock-free, no allocation, no logging.
+void RexSwitchPerfReadFault(uint64_t far, uint64_t pc) {
+  ReadTableAdd(g_read_pages, far >> 12);
+  ReadTableAdd(g_read_pcs, pc - g_base);
 }
 
 void RexSwitchPerfCount(unsigned id) {

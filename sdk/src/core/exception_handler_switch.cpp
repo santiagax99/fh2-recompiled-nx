@@ -91,6 +91,8 @@ extern "C" bool RexSwitchSehHandleFault(ThreadExceptionDump* ctx);
 
 /* Performance profiler counters (switch_perf.cpp). */
 extern "C" void RexSwitchPerfCount(unsigned id);
+/* Lock-free histogram of emulated reads by fault address page and by faulting pc (switch_perf.cpp). */
+extern "C" void RexSwitchPerfReadFault(uint64_t far, uint64_t pc);
 // rexglue log folder, ending in '/' (switch_crash_hooks.c).
 extern "C" const char* RexSwitchLogDir(void);
 
@@ -674,6 +676,7 @@ void WriteBack(const Exception& ex, const HostThreadContext& tc, ThreadException
       }
       if (EmulateViaShadow(ctx)) {
         RexSwitchPerfCount(1);
+        RexSwitchPerfReadFault(far, pc);
         RexResumeFromException(ctx);
       }
     }
