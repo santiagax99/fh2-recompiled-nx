@@ -5,6 +5,14 @@ Switch. The other changes are only tested on Linux.
 
 ## Not released
 
+- Less work per draw for the renderer. A new resolved texture no longer drops all cached texture lookups
+  (`fh2_nativo_texturas_por_direccion`), and the search for repeated constant blocks is off by default
+  (`fh2_nativo_constantes_por_contenido`). Ran on the console in automatic races.
+- Faster vector instructions of the game code on ARM, from the upstream project. Ran on the console in automatic races.
+- The achievement message closes its dialog after the last message. Before, the dialog stayed open and cost frame rate
+  until you closed the game. We did not get an achievement on the console yet to test this.
+- The threads of the game no longer wait for one global lock when they look up a kernel object. The recorder thread and the
+  copy thread no longer start on the core of the ring thread. Ran on the console, without a change of the frame rate.
 - Option for the Switch, off by default: a read of a memory page that the renderer watches ends the watch
   (`switch_read_ends_watch`). Before, the program emulated each of these reads. In a race on the console, 7800 to 12900
   emulated reads per second fell to 0, and the game thread went from 60 to 49 % of a core. The frame rate stayed the same.

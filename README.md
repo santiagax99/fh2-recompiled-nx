@@ -16,10 +16,9 @@ The Android and Linux versions are still in this repository. [README.upstream.md
 Work in progress. The game starts, you can drive in free roam and race, with sound, and it saves. Known problems:
 
 - It does not hold 30 fps everywhere, not even with an overclock. With the CPU at 1785 MHz, less detail and 75 % resolution,
-  country roads run at 28 to 30 fps, the festival at 22 to 26 fps and the start of a race at about 24 fps. Expect less
-  without an overclock. We did not measure that. See [Performance](#performance).
+  country roads run at 28 to 30 fps, the festival at 22 to 26 fps and the start of a race at about 24 fps. A newer build
+  drove a race at 28.3 fps on average with the CPU at 1020 MHz. See [Performance](#performance).
 - A race has single frames of 60 to 75 ms. You see them as short stutters. The cause is not known.
-- The minimap sometimes breaks for one frame, more often when much new scenery comes into view.
 - Four of the game's shaders do not translate. The native renderer still has image errors in some places.
 - Nobody checked long sessions, night, rain, smoke, docked mode or online play.
 
@@ -98,7 +97,7 @@ Never attach game files or anything that is made from them.
 
 ## Performance
 
-**All numbers here are from an overclocked console.** A clock tool set these clocks, in handheld mode:
+**The table of places is from an overclocked console.** A clock tool set these clocks, in handheld mode:
 
 | Clock | Our tests | Normal in handheld mode |
 |---|---|---|
@@ -106,8 +105,9 @@ Never attach game files or anything that is made from them.
 | Memory | **1600 MHz** | 1331.2 MHz |
 | GPU | 460.8 MHz | 307.2 or 460.8 MHz (a profile of the console's own system, which the program asks for) |
 
-We have no numbers for the normal clocks. The CPU is the limit in heavy scenes, so expect clearly fewer fps there without the
-overclock.
+With the CPU at 1020 MHz, the GPU at 460.8 MHz and the memory at 1600 MHz, a newer build drove a race at 28.3 fps on average
+(2026-12-26). A script drove the car, and the build used a profile of the game code (PGO). We did not measure the other
+places with these clocks.
 
 The target is 30 fps. Measured on 2026-12-23 with these clocks and the settings of the template:
 
