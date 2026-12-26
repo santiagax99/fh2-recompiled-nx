@@ -310,8 +310,8 @@ REXCVAR_DEFINE_BOOL(fh2_nativo_cache_buscas, true, "FH2",
 // VS and PS constants are uploaded again whenever their generation changes (a register really changed), 2.0-2.4 and
 // 1.1-1.4 GB per 10 s on the S23 Ultra and the POCO X7 Pro. Draws often go back to a block they already uploaded in
 // the same submission (materials and objects alternate): with this an XXH3 of the block finds that copy and its
-// offset is bound again instead of writing the block to the upload buffer (no CPU cache on Mali and older Adreno).
-REXCVAR_DEFINE_BOOL(fh2_nativo_constantes_por_contenido, true, "FH2",
+// offset is bound again instead of writing the block. Off: on the Switch (1020 MHz) the hash costs 1.5 us a draw more.
+REXCVAR_DEFINE_BOOL(fh2_nativo_constantes_por_contenido, false, "FH2",
                     "Native renderer: reuse an identical VS/PS constant block already uploaded in this submission")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 // The declared vertex elements' words (format, flags, stride, offset, swizzle) of a draw whose vertex shader fetches
