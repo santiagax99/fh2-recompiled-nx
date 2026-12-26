@@ -34,7 +34,9 @@ for stage in $STAGES; do
       ;;
     glsl)
       run glsl 2400 python3 "$FH1NX/deko3d_shaders.py" --spirv "$OUT/spirv" --out "$OUT/out" --jobs "$JOBS" || exit 1
-      run glsl_opt 2400 python3 -I "$FH1NX/deko3d_glsl_opt.py" --in out/glsl --out glsl_ae --passes alpha,earlyz \
+      # txq: a texture's size from the renderer. Without it dynamic resolution shrinks the pause menu's background into
+      # a corner (its blur divides pixel coordinates by the size).
+      run glsl_opt 2400 python3 -I "$FH1NX/deko3d_glsl_opt.py" --in out/glsl --out glsl_ae --passes alpha,txq,earlyz \
         --check --jobs "$JOBS" || exit 1
       ;;
     package)

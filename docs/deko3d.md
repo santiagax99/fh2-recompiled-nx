@@ -20,6 +20,12 @@ Measured on the console with the CPU at 1020 MHz, the GPU at 460.8 MHz and the m
 | Race, average | 28.6 fps | 28.3 fps |
 | Start spot in the open world | 30 fps | 26.5 fps |
 
+These runs had no live reflections on the cars. The settings template of this branch turns them on
+(`fh2_mundo_reflexos = 0.5`, `fh2_reflexo_faces = 2`).
+
+If you made the shader files with the first commit of this branch (`28f89c1`), make them again from the stage `glsl`. The old
+files draw the background of the menus too small when the dynamic resolution is active.
+
 ## Build
 
 You need everything in [switch.md](switch.md), but not the Vulkan driver. deko3d is a part of devkitPro.

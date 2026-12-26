@@ -18,7 +18,7 @@ changes:
 |---|---|
 | `fh1_ajustes_graficos.cpp` | anti-aliasing is off by default |
 | `fh1_dk_destinos.cpp`, `fh1_dk_render.h`, `fh1_nativo_destinos.h` | resolves in strips and to shared addresses, read-back of single resolves, other defaults |
-| `fh1_dk_dibujos.cpp` | FH2's condition for the reset of the headlight mask |
+| `fh1_dk_dibujos.cpp` | FH2's condition for the reset of the headlight mask, FH2's shader and conditions for the cut of the headlight passes |
 | `fh1_dk_nucleo.cpp`, `fh1_dk_nucleo.h` | a wait for one submitted work |
 | `fh1_dk_texturas.cpp` | the mip bias of the game's textures, byte reads of depth in more formats |
 

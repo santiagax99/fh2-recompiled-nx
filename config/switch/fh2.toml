@@ -43,7 +43,7 @@ fh2_mundo_objetos = 0.5
 fh2_mundo_multidao = 0.0
 
 # What the reflections on the cars show. 0 (no live reflections) to 4.0.
-fh2_mundo_reflexos = 0.0
+fh2_mundo_reflexos = 0.5
 
 # How far bushes and grass are drawn. 0 (none) to 4.0.
 fh2_mundo_grama = 0.5
@@ -83,8 +83,8 @@ fh2_nativo_envio_parcial = 0
 # Size of the vertex cache in MB, 8 to 192. 0 (default) is automatic: 192 on the Switch.
 # fh2_nativo_cache_vertices_mb = 0
 
-# Faces of the reflection cube that are drawn again in each frame, 1 to 6 (default). Fewer faces gave no more fps.
-# fh2_reflexo_faces = 6
+# Faces of the reflection cube that are drawn again in each frame, 1 to 6 (default). Fewer faces are less work.
+fh2_reflexo_faces = 2
 
 # ---- Game -------------------------------------------------------------------------------------------------------------
 

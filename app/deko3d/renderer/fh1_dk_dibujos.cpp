@@ -229,7 +229,8 @@ constexpr uint32_t kIndicesDomoCielo = 480;
 // triangle; the shader writes exp2(-cookie * colour * ramp(|L| / range) * att) with blend src * dst, which is 1 (no
 // change) outside the light's frustum. The scissor is cut to that frustum's screen rectangle, and the depth bounds test
 // to its depth range where the pass can have the scene's depth.
-constexpr uint64_t kHuellaFaroProyectado = 0x032DEA5937773AFFull;
+// FH2: the same shader with the same constants and samplers (n3068); FH1's is 032DEA5937773AFF.
+constexpr uint64_t kHuellaFaroProyectado = 0xCCCAA80DE4488821ull;
 // W4-2: cubemap mip downsample shader (n1479): samples tex0 (VistaDeSliceCubo s) and writes slice s+1.
 constexpr uint64_t kHuellaCuboMip = 0x600CF8C0A970DD2Dull;
 
@@ -239,6 +240,19 @@ constexpr uint64_t kHuellaCuboMip = 0x600CF8C0A970DD2Dull;
 // (the cookie clamps to a black border) and |L| < 1 / c6.y (the ramp's last texel is 0). False: no safe rectangle
 // (the frustum reaches behind the camera, or a constant is not as expected), the draw keeps its scissor.
 // limites_z: the stored depths (reversed: near is 1) the frustum spans, from the same z.
+// The pool's blend is src * dst, colour and alpha, whichever factor does it: a light of 1 changes nothing.
+constexpr bool MezclaMultiplica(uint32_t mezcla) {
+  constexpr auto parte = [](uint32_t m, bool alfa) {
+    const uint32_t src = m & 0x1F, op = (m >> 5) & 0x7, dst = (m >> 8) & 0x1F;
+    const bool src_por_dst = src == 8 || (alfa && src == 10);  // DST_COLOR, DST_ALPHA
+    const bool dst_por_src = dst == 4 || (alfa && dst == 6);   // SRC_COLOR, SRC_ALPHA
+    return op == 0 && ((src_por_dst && dst == 0) || (src == 0 && dst_por_src));
+  };
+  return parte(mezcla & 0xFFFF, false) && parte(mezcla >> 16, true);
+}
+static_assert(MezclaMultiplica(0x00080008) && MezclaMultiplica(0x04000400) && MezclaMultiplica(0x06000400) &&
+              MezclaMultiplica(0x000A0008) && !MezclaMultiplica(0x00010001) && !MezclaMultiplica(0x01000100) &&
+              !MezclaMultiplica(0x00080608));
 // Why RectanguloFaro refused: the report breaks down the full-screen headlight passes by cause.
 enum class MotivoRecorteFaro : uint8_t { kOk, kConstantes, kDet, kVte, kDetrasCamara, kVacia };
 bool RectanguloFaro(const uint32_t* r, float rect[4], float limites_z[2], MotivoRecorteFaro& motivo) {
@@ -3368,9 +3382,9 @@ void RenderDk::RefrescarCalientes() {
   // resolution), so it is scaled too and widened by a host pixel.
   if (hot_.recorte_faros && ps && ps->shader->huella == kHuellaFaroProyectado) {
     ++faros_shader_;
-    const bool ventana_ok = !(((modo_sc >> 16) & 0x1) && !p.alto_destilado) &&
-                            (p.alto_destilado || r[gr::XE_GPU_REG_PA_SC_WINDOW_OFFSET] == 0) &&
-                            (r[gr::XE_GPU_REG_RB_BLENDCONTROL0] & 0x1FFF1FFF) == 0x00080008;
+    // An enabled window offset of 0 moves nothing.
+    const bool ventana_ok = (p.alto_destilado || r[gr::XE_GPU_REG_PA_SC_WINDOW_OFFSET] == 0) &&
+                            MezclaMultiplica(r[gr::XE_GPU_REG_RB_BLENDCONTROL0]);
     const uint32_t* galleta = r + kRegFetch + 1 * 6;  // b2, the cookie (texb 2:4)
     const uint32_t* rampa = r + kRegFetch + 2 * 6;    // b1, the distance ramp (texb 1:8)
     const bool galleta_borde_negro = ((galleta[0] >> 10) & 0x7) == 6 && ((galleta[0] >> 13) & 0x7) == 6 &&
