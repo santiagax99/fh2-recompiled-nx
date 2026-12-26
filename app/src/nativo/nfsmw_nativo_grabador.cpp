@@ -28,6 +28,8 @@ REXCVAR_DEFINE_BOOL(fh2_nativo_grabador, false, "FH2",
                     "Native renderer: a separate thread records the Vulkan commands; the ring thread only queues them")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
+REXCVAR_DECLARE(int32_t, nfsmw_nativo_anillo_nucleo);  // nfsmw_nativo_sistema.cpp
+
 namespace nfsmw::nativo::grabador {
 namespace {
 
@@ -69,7 +71,10 @@ class Cola {
 
   bool Arrancar() {
 #if REX_PLATFORM_SWITCH
-    const int anillo = RexSwitchCurrentCore();
+    // The core the ring prefers, not the one it runs on now: at start it was still on another core, and the
+    // recorder then took the ring's own preferred core (console, 2026-12-23).
+    const int preferido = REXCVAR_GET(nfsmw_nativo_anillo_nucleo);
+    const int anillo = preferido >= 0 ? preferido : RexSwitchCurrentCore();
 #endif
     try {
       hilo_ = std::thread([=, this] {

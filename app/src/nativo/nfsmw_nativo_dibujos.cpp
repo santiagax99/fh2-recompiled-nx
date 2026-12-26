@@ -1195,6 +1195,7 @@ REXCVAR_DEFINE_BOOL(fh2_nativo_diag_luces, false, "FH2",
                     "Native renderer (debug): log the boolean constants the game sets (every 10 s) and the headlights' "
                     "parameters (pixel shader c168, c169) of a draw with the deferred light contribution on");
 #if defined(FH2_RECOMP)
+REXCVAR_DECLARE(int32_t, nfsmw_nativo_anillo_nucleo);  // nfsmw_nativo_sistema.cpp
 REXCVAR_DECLARE(double, fh2_mundo_grama);  // app/src/fh2_mundo.cpp
 REXCVAR_DECLARE(double, fh2_mundo_multidao);
 #endif
@@ -8312,7 +8313,8 @@ class DibujosVulkanImpl final : public DibujosVulkan {
   uint64_t PublicarTrabajoHuella(const TrabajoHuella& trabajo, uint8_t* destino) {
     if (!huellas_hilo_.joinable() && !huellas_sin_hilo_) {
 #if REX_PLATFORM_SWITCH
-      const int anillo = RexSwitchCurrentCore();  // the ring thread asks for itself
+      const int anillo_preferido = REXCVAR_GET(nfsmw_nativo_anillo_nucleo);
+      const int anillo = anillo_preferido >= 0 ? anillo_preferido : RexSwitchCurrentCore();
 #else
       const int anillo = -1;
 #endif
@@ -8940,7 +8942,9 @@ class DibujosVulkanImpl final : public DibujosVulkan {
       copias_productor_ = std::this_thread::get_id();
       copias_fase_ = copias_ayuda_pedida_ ? kCopiasMirando : kCopiasSinAyuda;
 #if REX_PLATFORM_SWITCH
-      const int anillo_nucleo = RexSwitchCurrentCore();  // asked by the ring, which creates the thread
+      // The ring's preferred core when it has one: the core it runs on at this moment can be another.
+      const int anillo_preferido = REXCVAR_GET(nfsmw_nativo_anillo_nucleo);
+      const int anillo_nucleo = anillo_preferido >= 0 ? anillo_preferido : RexSwitchCurrentCore();
 #else
       const int anillo_nucleo = -1;
 #endif
