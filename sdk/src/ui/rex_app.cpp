@@ -623,6 +623,17 @@ void ReXApp::LaunchModule() {
               if (!achievement_notification_) {
                 achievement_notification_ = std::shared_ptr<ui::AchievementNotificationDialog>(
                     CreateAchievementNotificationDialog());
+                if (achievement_notification_) {
+                  // On the console the dialog stayed after the first toast and the presenter painted from
+                  // the UI thread until the game closed. Deferred: the dialog must not be deleted in its draw.
+                  achievement_notification_->on_idle = [this]() {
+                    app_context().CallInUIThreadDeferred([this]() {
+                      if (achievement_notification_ && achievement_notification_->Idle()) {
+                        achievement_notification_.reset();
+                      }
+                    });
+                  };
+                }
               }
               if (achievement_notification_) {
                 achievement_notification_->Push(copia);

@@ -83,6 +83,11 @@ void AchievementToastDialog::Push(const rex::system::AchievementEvent& event) {
   queue_.push_back({event, std::chrono::steady_clock::now()});
 }
 
+bool AchievementToastDialog::Idle() {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return queue_.empty();
+}
+
 void AchievementToastDialog::OnDraw(ImGuiIO& io) {
   auto now = std::chrono::steady_clock::now();
 
@@ -108,10 +113,17 @@ void AchievementToastDialog::OnDraw(ImGuiIO& io) {
       queue_.push_back({prueba, now});
       queue_.front().visible_since = now;
     }
-    if (queue_.empty()) {
-      return;
+    if (!queue_.empty()) {
+      toast = queue_.front();
+    } else {
+      age = -1.0f;
     }
-    toast = queue_.front();
+  }
+  if (age < 0.0f) {
+    if (on_idle) {
+      on_idle();
+    }
+    return;
   }
 
   float alpha = 1.0f;

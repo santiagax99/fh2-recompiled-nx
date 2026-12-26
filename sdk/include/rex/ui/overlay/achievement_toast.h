@@ -34,6 +34,7 @@ class AchievementToastDialog : public AchievementNotificationDialog {
 
   // Thread-safe: safe to call from any thread, including guest threads.
   void Push(const rex::system::AchievementEvent& event) override;
+  bool Idle() override;
 
  protected:
   void OnDraw(ImGuiIO& io) override;
