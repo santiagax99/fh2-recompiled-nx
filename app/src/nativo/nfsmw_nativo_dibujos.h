@@ -98,6 +98,7 @@ struct ImagenNativa {
   // the recycling pool (fh2_nativo_reciclar_resueltas), keyed by size, format and this usage. It travels with the
   // image if a resolve without copy swaps it with a render target.
   VkImageUsageFlags fh2_uso = 0;
+  uint32_t fh2_direccion = UINT32_MAX;  // guest address ObtenerResuelta made it for (InvalidarTexturasDe)
   // fh2_nativo_borrados_diferidos: a clear the game asked for and that has not been recorded yet. The next pass that
   // draws on this render target does it with loadOp = CLEAR (a tiled GPU then neither clears it in memory nor loads
   // it); anything else that touches the image first records it as a normal clear (ContextoDestinos).
@@ -406,6 +407,9 @@ class DibujosVulkan {
   virtual bool SoltarTexturasPorFaltaDeMemoria() = 0;
   // Before every C2 copy: a resolved texture may change image or channels.
   virtual void InvalidarTexturas() = 0;
+  // The same when only the resolved texture of guest address 'base' changed: the other textures stay cached.
+  // 'solo_contenido': same image, new contents (nothing to drop with fh2_nativo_texturas_por_direccion off).
+  virtual void InvalidarTexturasDe(uint32_t base, bool solo_contenido = false) = 0;
 
   // Invalidates in the texture caches only what points to these two images. Used by the image swap of
   // nfsmw_nativo_resolver_sin_copia: dropping the whole cache twice per frame costs more than the copy it

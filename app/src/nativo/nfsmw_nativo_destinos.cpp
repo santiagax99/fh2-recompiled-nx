@@ -471,6 +471,7 @@ REXCVAR_DECLARE(int32_t, nfsmw_nativo_estadisticas_por_dibujo_s);
 REXCVAR_DECLARE(bool, nfsmw_nativo_pcf_barato);
 #if defined(FH2_RECOMP)
 REXCVAR_DECLARE(bool, present_frame_gen);  // sdk/src/ui/presenter.cpp
+REXCVAR_DECLARE(bool, fh2_nativo_texturas_por_direccion);  // nfsmw_nativo_dibujos.cpp
 REXCVAR_DEFINE_BOOL(present_frame_gen_registrar_matrices, false, "FH2",
                     "Depuracion de present_frame_gen: registrar la matriz de reproyeccion del pase de velocidad cada 10 "
                     "fotogramas");
@@ -5616,15 +5617,20 @@ class DestinosVulkan final : public DestinosNativos, public ContextoDestinos {
     const uint64_t pendiente_minima = Fh2PendienteMinima();
     for (auto it = fh2_cementerio_.begin(); it != fh2_cementerio_.end();) {
       if (todo || (it->orden <= envios_ && it->orden < pendiente_minima)) {
-        if (dibujos_) {
-          dibujos_->OlvidarImagen(it->imagen.imagen);
-        }
+        const VkImage imagen_vk = it->imagen.imagen;
         // The scaled copy's descriptor sets are cached by view: a new view may get this handle back.
         for (auto s = fh2_escala_sets_.begin(); s != fh2_escala_sets_.end();) {
           s = s->first.first == it->imagen.vista || s->first.second == it->imagen.vista ? fh2_escala_sets_.erase(s)
                                                                                       : std::next(s);
         }
-        if (!todo && Fh2Reciclar(it->imagen)) {
+        const bool reciclada = !todo && Fh2Reciclar(it->imagen);
+        // A recycled image keeps its texture views and their slots: the same image, size and format come back. Its old
+        // address was dropped from the lookup caches when it went to the graveyard. Forgetting it here dropped every
+        // cached lookup, about six times a frame.
+        if (dibujos_ && !(reciclada && REXCVAR_GET(fh2_nativo_texturas_por_direccion))) {
+          dibujos_->OlvidarImagen(imagen_vk);
+        }
+        if (reciclada) {
           ++fh2_recicladas_;
         } else {
           Destruir(it->imagen);
@@ -5722,6 +5728,9 @@ class DestinosVulkan final : public DestinosNativos, public ContextoDestinos {
     bool alguna = false;
     for (auto& [clave, libres] : fh2_reciclaje_) {
       for (Imagen& imagen : libres) {
+        if (dibujos_) {
+          dibujos_->OlvidarImagen(imagen.imagen);  // its texture views stayed (Fh2VaciarCementerio)
+        }
         Destruir(imagen);
         alguna = true;
       }
@@ -5778,7 +5787,7 @@ class DestinosVulkan final : public DestinosNativos, public ContextoDestinos {
                                 1, &barrera, 0, nullptr, 0, nullptr);
     }
     if (dibujos_) {
-      dibujos_->InvalidarTexturas();  // the address samples another image now
+      dibujos_->InvalidarTexturasDe(base);  // the address samples another image now
     }
     if (!prestadas_.empty()) {
       prestadas_.erase(base);
@@ -5803,7 +5812,7 @@ class DestinosVulkan final : public DestinosNativos, public ContextoDestinos {
       if (it->second.imagen.ancho == ancho && it->second.imagen.alto == alto &&
           it->second.imagen.formato == formato_host) {
         if (dibujos_ && (it->second.formato_guest != formato || it->second.intercambio_rb != intercambio_rb)) {
-          dibujos_->InvalidarTexturas();  // changes the swizzle it is sampled with
+          dibujos_->InvalidarTexturasDe(base);  // changes the swizzle it is sampled with
         }
         it->second.formato_guest = formato;
         it->second.intercambio_rb = intercambio_rb;
@@ -5826,7 +5835,7 @@ class DestinosVulkan final : public DestinosNativos, public ContextoDestinos {
         fh2_cementerio_.push_back({it->second.imagen, envios_ + 1});
         resueltas_.erase(it);
         if (dibujos_) {
-          dibujos_->InvalidarTexturas();
+          dibujos_->InvalidarTexturasDe(base);
         }
         if (!prestadas_.empty()) {
           prestadas_.erase(base);
@@ -5838,7 +5847,7 @@ class DestinosVulkan final : public DestinosNativos, public ContextoDestinos {
                                std::move(it->second));
         resueltas_.erase(it);
         if (dibujos_) {
-          dibujos_->InvalidarTexturas();
+          dibujos_->InvalidarTexturasDe(base);
         }
         if (!prestadas_.empty()) {
           prestadas_.erase(base);
@@ -5893,6 +5902,7 @@ class DestinosVulkan final : public DestinosNativos, public ContextoDestinos {
     }
 #if defined(FH2_RECOMP)
     resuelta.imagen.fh2_uso = uso;
+    resuelta.imagen.fh2_direccion = base;
 #endif
     resuelta.formato_guest = formato;
     resuelta.intercambio_rb = intercambio_rb;
@@ -5906,7 +5916,7 @@ class DestinosVulkan final : public DestinosNativos, public ContextoDestinos {
       REXLOG_INFO("[nativo] C2: textura resuelta en {:08X}, {}x{}, formato {}", base, ancho, alto, formato);
     }
     if (dibujos_) {
-      dibujos_->InvalidarTexturas();  // that address is now sampled from the resolved texture
+      dibujos_->InvalidarTexturasDe(base);  // that address is now sampled from the resolved texture
     }
     return &resueltas_.emplace(base, resuelta).first->second;
   }
@@ -6812,6 +6822,9 @@ class DestinosVulkan final : public DestinosNativos, public ContextoDestinos {
   // images), so that the per-target inventory shows where the traffic goes.
   void ResueltaEscrita(uint32_t base, uint64_t pixeles = 0) {
     SombraMinimoResueltaEscrita(base);  // nfsmw_nativo_sombra_minimo
+    if (dibujos_) {
+      dibujos_->InvalidarTexturasDe(base, true);  // the next draw that samples it asks TexturaResuelta again
+    }
     if (!prestadas_.empty()) {
       prestadas_.erase(base);
     }
@@ -7047,8 +7060,16 @@ class DestinosVulkan final : public DestinosNativos, public ContextoDestinos {
                                 1, &kRangoColor);
     }
     imagen.preparada = true;
-    if (dibujos_) {
-      dibujos_->InvalidarTexturas();  // TexturaResuelta only returns prepared ones
+    if (dibujos_) {  // TexturaResuelta only returns prepared ones
+#if defined(FH2_RECOMP)
+      // Several resolved textures a frame are new or recycled: only what samples their address is looked up again.
+      const auto it = resueltas_.find(imagen.fh2_direccion);
+      if (it != resueltas_.end() && &it->second.imagen == &imagen) {
+        dibujos_->InvalidarTexturasDe(imagen.fh2_direccion);
+        return;
+      }
+#endif
+      dibujos_->InvalidarTexturas();
     }
   }
 

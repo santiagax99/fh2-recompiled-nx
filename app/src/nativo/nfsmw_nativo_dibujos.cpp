@@ -314,6 +314,14 @@ REXCVAR_DEFINE_BOOL(fh2_nativo_cache_buscas, true, "FH2",
 REXCVAR_DEFINE_BOOL(fh2_nativo_constantes_por_contenido, false, "FH2",
                     "Native renderer: reuse an identical VS/PS constant block already uploaded in this submission")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+// The game resolves to about six new or recycled textures a frame, and each one dropped every cached texture lookup:
+// 430 lookups a frame started over, a third of the table's. With this only the lookups of that address start over.
+REXCVAR_DEFINE_BOOL(fh2_nativo_texturas_por_direccion, true, "FH2",
+                    "Native renderer: a resolve only drops the cached texture lookups of its own address")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_BOOL(fh2_nativo_comprobar_texturas, false, "FH2",
+                    "Diagnostic: every cached texture lookup is compared with a new one; differences go to the log")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 // The declared vertex elements' words (format, flags, stride, offset, swizzle) of a draw whose vertex shader fetches
 // them directly (fh2BuscaElemento) go into its pipeline as specialization constants (ids 16-111) instead of being read
 // from the shared constants, so the driver folds the format switch. Needs a shader library made with them.
@@ -3879,8 +3887,11 @@ class DibujosVulkanImpl final : public DibujosVulkan {
       CacheSampler& cache = cache_samplers_[sampler.registro];
       // Valid until cache.valido_hasta (with the cross-frame cache disabled, only its own frame)
       if ((cache_entre_fotogramas_ ? fotograma_ <= cache.valido_hasta : cache.fotograma == fotograma_) &&
-          cache.generacion == generacion_texturas_ &&
+          cache.generacion == GeneracionTextura(fetch) &&
           std::memcmp(cache.fetch.data(), fetch, sizeof(cache.fetch)) == 0) {
+        if (comprobar_texturas_) {
+          ComprobarTextura(fetch, cache);
+        }
         compartidas[cache.monton * 16 + sampler.registro] = cache.ranura;
         compartidas[48 + sampler.registro] = cache.sampler;
         EscribirInvTamano(compartidas, sampler.registro, cache.ancho, cache.alto);
@@ -3898,8 +3909,11 @@ class DibujosVulkanImpl final : public DibujosVulkan {
           cache_fetch_[XXH3_64bits(fetch, sizeof(uint32_t) * 6) & (cache_fetch_.size() - 1)];
       uint64_t valido_hasta = fotograma_;
       if ((cache_entre_fotogramas_ ? fotograma_ <= por_fetch.valido_hasta : por_fetch.fotograma == fotograma_) &&
-          por_fetch.generacion == generacion_texturas_ &&
+          por_fetch.generacion == GeneracionTextura(fetch) &&
           std::memcmp(por_fetch.fetch.data(), fetch, sizeof(por_fetch.fetch)) == 0) {
+        if (comprobar_texturas_) {
+          ComprobarTextura(fetch, por_fetch);
+        }
         ranura_textura = por_fetch.ranura;
         monton = por_fetch.monton;
         ranura_sampler = por_fetch.sampler;
@@ -3911,7 +3925,7 @@ class DibujosVulkanImpl final : public DibujosVulkan {
         // Why the table misses ("C6 cache por fetch" report, every 10 s).
         if (std::memcmp(por_fetch.fetch.data(), fetch, sizeof(por_fetch.fetch)) != 0) {
           ++(por_fetch.fotograma == UINT64_MAX ? fetch_fallos_vacia_ : fetch_fallos_choque_);
-        } else if (por_fetch.generacion != generacion_texturas_) {
+        } else if (por_fetch.generacion != GeneracionTextura(fetch)) {
           ++fetch_fallos_generacion_;
         } else {
           ++fetch_fallos_caducada_;
@@ -3922,7 +3936,7 @@ class DibujosVulkanImpl final : public DibujosVulkan {
                         ancho_host, alto_host);
         ranura_sampler = RanuraSampler(fetch, muestreo_puntual);
         por_fetch.fotograma = fotograma_;
-        por_fetch.generacion = generacion_texturas_;
+        por_fetch.generacion = GeneracionTextura(fetch);
         std::memcpy(por_fetch.fetch.data(), fetch, sizeof(por_fetch.fetch));
         por_fetch.ranura = ranura_textura;
         por_fetch.monton = monton;
@@ -3943,7 +3957,7 @@ class DibujosVulkanImpl final : public DibujosVulkan {
       compartidas[48 + sampler.registro] = ranura_sampler;
       EscribirInvTamano(compartidas, sampler.registro, ancho_host, alto_host);
       cache.fotograma = fotograma_;
-      cache.generacion = generacion_texturas_;
+      cache.generacion = GeneracionTextura(fetch);
       std::memcpy(cache.fetch.data(), fetch, sizeof(cache.fetch));
       cache.ranura = ranura_textura;
       cache.monton = monton;
@@ -4205,6 +4219,8 @@ class DibujosVulkanImpl final : public DibujosVulkan {
         return Fh2DiagSalida(p, __LINE__, false);
       }
     }
+    std::chrono::steady_clock::time_point t_subidas = marca;  // C6 subetapas 19-24
+    CortarSubetapa(19, t_subidas);  // textures
     std::array<VkDeviceSize, 16> offsets_vertices{};
     // If the guest has waited for the GPU since the last draw, it may legally have rewritten an already
     // referenced range: what was recorded is no longer valid.
@@ -4286,6 +4302,7 @@ class DibujosVulkanImpl final : public DibujosVulkan {
                                    std::chrono::steady_clock::now() - antes_vertices)
                                    .count());
     }
+    CortarSubetapa(20, t_subidas);  // vertices
 #if defined(FH2_RECOMP)
     uint64_t fh2_elementos_id = 0;  // ClavePipeline::elementos of this draw
     if (p.vs && p.vs->fh2_buscas) {
@@ -4430,6 +4447,7 @@ class DibujosVulkanImpl final : public DibujosVulkan {
       }
     }
 #endif
+    CortarSubetapa(21, t_subidas);  // fetch ranges and elements
     VkDeviceSize offset_indices = 0;
     if (con_indices) {
       if (indices_en_cache) {
@@ -4462,6 +4480,7 @@ class DibujosVulkanImpl final : public DibujosVulkan {
                     size_t(bytes_indices));
       }
     }
+    CortarSubetapa(22, t_subidas);  // indices
     // Only the registers each shader reads (EntradaShader::constantes_bytes). With the same generation, the
     // copy is reused if it already covers what this shader needs.
     const uint32_t bytes_vs = std::min<uint32_t>(p.vs->constantes_bytes, kRegistrosConstantes * 4);
@@ -4503,6 +4522,7 @@ class DibujosVulkanImpl final : public DibujosVulkan {
       constantes_vs_epoca_ = epoca_subida_;
       constantes_vs_bytes_ = bytes_vs;
     }
+    CortarSubetapa(23, t_subidas);  // VS constants
     const uint32_t bytes_ps =
         ps ? std::min<uint32_t>(ps->constantes_bytes, kRegistrosConstantes * 4) : 0;
     if (ps && (constantes_ps_generacion_ != p.generacion_constantes_ps ||
@@ -4522,6 +4542,7 @@ class DibujosVulkanImpl final : public DibujosVulkan {
       constantes_ps_bytes_ = bytes_ps;
     }
     CopiaComposicionTratada(ps, r, bytes_ps);  // nfsmw_tratamiento_visual (see the function)
+    CortarSubetapa(24, t_subidas);  // PS constants
 
     Etapa(4, marca);
     // --- Viewport, tijera y constantes compartidas ---------------------------------------
@@ -5455,7 +5476,8 @@ class DibujosVulkanImpl final : public DibujosVulkan {
     }
 #if defined(FH2_RECOMP)
     if (fh2_volcar_dibujos_) {
-      Fh2ContarDibujo(pipeline, clave, p, entrada->remapeos, cuenta, vmax - vmin + 1);
+      Fh2ContarDibujo(pipeline, clave, p, entrada->remapeos, cuenta, vmax - vmin + 1,
+                      CategoriaDeDestino(pitch, claves), pitch);
     }
 #endif
     Etapa(6, marca);
@@ -5570,16 +5592,19 @@ class DibujosVulkanImpl final : public DibujosVulkan {
       sub_muestras_ = 0;
       return;
     }
-    static constexpr const char* kNombres[19] = {
+    static constexpr const char* kNombres[25] = {
         "BindPipeline", "sets 0-3", "set 4 (UBO)", "Viewport", "Scissor", "BlendConstants", "DepthBias",
         "Stencil (6)", "BindVertexBuffers", "BindIndexBuffer", "Draw", "PipelineDe", "compartidas",
         "oclusion", "samplers (etapa texturas)",
         // The four segments of the "indices" stage (CortarSubetapa)
         "etapa indices: destinos y descartes", "etapa indices: desplazamiento de profundidad",
-        "etapa indices: indices", "etapa indices: vertices y diagnostico"};
+        "etapa indices: indices", "etapa indices: vertices y diagnostico",
+        // The six segments of the "subidas" stage (CortarSubetapa)
+        "etapa subidas: texturas", "etapa subidas: vertices", "etapa subidas: buscas y elementos",
+        "etapa subidas: indices", "etapa subidas: constantes VS", "etapa subidas: constantes PS"};
     std::string linea;
     double total = 0.0;
-    for (size_t k = 0; k < 19; ++k) {
+    for (size_t k = 0; k < 25; ++k) {
       if (!sub_n_[k]) {
         continue;
       }
@@ -6877,6 +6902,39 @@ class DibujosVulkanImpl final : public DibujosVulkan {
   }
 
   void InvalidarTexturas() override { ++generacion_texturas_; }
+
+  void InvalidarTexturasDe(uint32_t base, bool solo_contenido) override {
+    if (!texturas_por_direccion_) {
+      generacion_texturas_ += solo_contenido ? 0 : 1;
+      return;
+    }
+    ++generacion_direccion_[(base >> 12) & (kGeneracionesDireccion - 1)];
+    ++generacion_resueltas_;
+  }
+
+  // What a cached lookup of this fetch constant depends on. Every term only grows, so an equal sum means that none
+  // changed. A cubemap samples up to six faces and their mips at other addresses: any resolved texture counts.
+  uint64_t GeneracionTextura(const uint32_t* fetch) const {
+    const bool cubo = ((fetch[5] >> 9) & 0x3) == uint32_t(xenos::DataDimension::kCube);
+    return generacion_texturas_ + (cubo ? generacion_resueltas_
+                                        : generacion_direccion_[(fetch[1] >> 12) & (kGeneracionesDireccion - 1)]);
+  }
+
+  // fh2_nativo_comprobar_texturas: a cached lookup must give what PrepararTextura gives now.
+  void ComprobarTextura(const uint32_t* fetch, const auto& c) {  // c: a CacheSampler, declared further down
+    uint32_t ranura = 0, monton = 0, ancho = 0, alto = 0;
+    VkDeviceSize bytes = 0;
+    bool puntual = false;
+    uint64_t hasta = 0;
+    PrepararTextura(fetch, ranura, monton, bytes, puntual, hasta, ancho, alto);
+    ++texturas_comprobadas_cache_;
+    if ((ranura != c.ranura || monton != c.monton || ancho != c.ancho || alto != c.alto) &&
+        ++texturas_distintas_cache_ <= 40) {
+      REXLOG_ERROR("[fh2 nativo] texture cache: {:08X} format {} {}x{} gives slot {}/{} {}x{}, cached {}/{} {}x{}",
+                   fetch[1] & 0xFFFFF000, fetch[1] & 0x3F, (fetch[2] & 0x1FFF) + 1, ((fetch[2] >> 13) & 0x1FFF) + 1,
+                   monton, ranura, ancho, alto, c.monton, c.ranura, c.ancho, c.alto);
+    }
+  }
 
   // Only the cache entries that use a view of those images. The views stay valid (they go with their
   // image); what has to be redone is which slot each fetch constant gets.
@@ -9344,6 +9402,10 @@ class DibujosVulkanImpl final : public DibujosVulkan {
       d[i] = ahora_cifras[i] - fetch_informe_previos_[i];
     }
     fetch_informe_previos_ = ahora_cifras;
+    if (comprobar_texturas_) {
+      REXLOG_INFO("[fh2 nativo] texture cache check: {} cached lookups compared, {} different",
+                  texturas_comprobadas_cache_, texturas_distintas_cache_);
+    }
     const uint64_t fallos = d[1] + d[2] + d[3] + d[4];
     if (d[0] + fallos == 0) {
       return;
@@ -13869,10 +13931,12 @@ class DibujosVulkanImpl final : public DibujosVulkan {
   // fh2_nativo_volcar_dibujos: draws and vertices per pipeline, and its vertex SPIR-V with the specialization words.
   struct Fh2Contado {
     uint32_t vs = 0, ps = 0, topologia = 0, solo_profundidad = 0;
+    uint32_t categoria = 0, pitch = 0;  // of the pipeline's first draw: the pass type (kGpu*) and the surface pitch
     uint64_t dibujos = 0, indices = 0, vertices = 0;
   };
   void Fh2ContarDibujo(VkPipeline pipeline, const ClavePipeline& clave, const PeticionDibujo& p,
-                       const std::array<uint32_t, 22>& remapeos, uint32_t indices, uint32_t vertices) {
+                       const std::array<uint32_t, 22>& remapeos, uint32_t indices, uint32_t vertices,
+                       uint32_t categoria, uint32_t pitch) {
     const auto [it, nuevo] = fh2_contados_.try_emplace(pipeline);
     Fh2Contado& c = it->second;
     if (nuevo) {
@@ -13880,6 +13944,8 @@ class DibujosVulkanImpl final : public DibujosVulkan {
       c.ps = clave.ps ? p.ps->numero : 0;
       c.topologia = clave.topologia;
       c.solo_profundidad = !clave.formatos[0] && !clave.formatos[1] && !clave.formatos[2] && !clave.formatos[3];
+      c.categoria = categoria;
+      c.pitch = pitch;
       uint32_t quitadas = 0;
       std::vector<uint32_t> spirv =
           Fh2SpirvVertices(p.vs->shader->spirv, Fh2SalidasLeidas(clave, p.ps), remapeos, quitadas);
@@ -13906,12 +13972,12 @@ class DibujosVulkanImpl final : public DibujosVulkan {
   }
   void Fh2VolcarContados() {
     std::ofstream csv(REXCVAR_GET(fh2_nativo_volcar_dibujos) + "/draws.csv");
-    csv << "id,vs,ps,topology,depth_only,draws,indices,vertices\n";
+    csv << "id,vs,ps,topology,depth_only,category,pitch,draws,indices,vertices\n";
     for (size_t i = 0; i < fh2_contados_orden_.size(); ++i) {
       Fh2Contado& c = fh2_contados_[fh2_contados_orden_[i]];
       if (c.dibujos) {
-        csv << fmt::format("p{:04},{},{},{},{},{},{},{}\n", i + 1, c.vs, c.ps, c.topologia, c.solo_profundidad,
-                           c.dibujos, c.indices, c.vertices);
+        csv << fmt::format("p{:04},{},{},{},{},{},{},{},{},{}\n", i + 1, c.vs, c.ps, c.topologia, c.solo_profundidad,
+                           c.categoria, c.pitch, c.dibujos, c.indices, c.vertices);
       }
       c.dibujos = c.indices = c.vertices = 0;
     }
@@ -16504,8 +16570,8 @@ class DibujosVulkanImpl final : public DibujosVulkan {
   uint64_t base_cero_enlaces_grabados_ = 0;  // vkCmdBindVertexBuffers recorded since the last report
   std::chrono::steady_clock::time_point base_cero_informe_{};
   static constexpr uint64_t kBaseCeroAComprobar = 200000;
-  std::array<uint64_t, 19> sub_ns_{};  // C6 subetapas, measurement only
-  std::array<uint64_t, 19> sub_n_{};
+  std::array<uint64_t, 25> sub_ns_{};  // C6 subetapas, measurement only
+  std::array<uint64_t, 25> sub_n_{};
   uint64_t sub_muestras_ = 0;
   std::chrono::steady_clock::time_point sub_siguiente_{};
   uint64_t envios_tras_sombras_ = 0;         // for the report
@@ -16878,7 +16944,16 @@ class DibujosVulkanImpl final : public DibujosVulkan {
   uint64_t fetch_fallos_caducada_ = 0;    // same fetch, but the texture is due for a check (valido_hasta)
   std::array<uint64_t, 6> fetch_informe_previos_{};
   std::chrono::steady_clock::time_point fetch_informe_{};
-  uint64_t generacion_texturas_ = 0;  // changes with every C2 copy and every retired image
+  uint64_t generacion_texturas_ = 0;  // changes with every retired image: every cached lookup is dropped
+  // fh2_nativo_texturas_por_direccion: counters by guest page of the resolved textures (InvalidarTexturasDe). Two
+  // pages that share a counter only cost a lookup.
+  static constexpr uint32_t kGeneracionesDireccion = 1024;  // power of 2
+  std::array<uint64_t, kGeneracionesDireccion> generacion_direccion_{};
+  uint64_t generacion_resueltas_ = 0;  // any resolved texture (cubemaps)
+  const bool texturas_por_direccion_ = REXCVAR_GET(fh2_nativo_texturas_por_direccion);
+  const bool comprobar_texturas_ = REXCVAR_GET(fh2_nativo_comprobar_texturas);
+  uint64_t texturas_comprobadas_cache_ = 0;
+  uint64_t texturas_distintas_cache_ = 0;
   // On-disk pipeline cache (CargarCachePipelines and GuardarCachePipelines).
   using FnCrearCachePipelines = VkResult(VKAPI_PTR*)(VkDevice, const VkPipelineCacheCreateInfo*,
                                                      const VkAllocationCallbacks*,
