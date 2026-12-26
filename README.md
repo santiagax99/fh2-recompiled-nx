@@ -11,6 +11,14 @@ Android and Linux. Its Switch build started in [antoxa2584x's fork](https://gith
 The Android and Linux versions are still in this repository. [README.upstream.md](README.upstream.md)
 ([Português](README.pt-BR.md)) describes them.
 
+## This branch: the deko3d renderer
+
+Based on FH1-nx (https://github.com/KazekiKitten/fh1-nx), licensed under the GNU GPL v3.
+
+The branch `deko3d` adds a second renderer for the Switch, which draws with deko3d and not with Vulkan. It is work in
+progress. The renderer is a modified version of the one in FH1-nx. This project is not an official FH1-nx release.
+[docs/deko3d.md](docs/deko3d.md) has the state and the build steps.
+
 ## Status
 
 Work in progress. The game starts, you can drive in free roam and race, with sound, and it saves. Known problems:
@@ -162,7 +170,8 @@ translated game code on your machine, and it stays there. Git ignores everything
 - hedge-dev for [XenosRecomp](https://github.com/hedge-dev/XenosRecomp)
 - [danfromtico](https://github.com/danfromtico/mesa-switch) for Mesa on the Switch, and the Mesa project for NVK
 - devkitPro for devkitA64, and switchbrew for libnx
-- [KazekiKitten](https://github.com/KazekiKitten/fh1-nx) for FH1-nx, the model for these documents
+- [KazekiKitten](https://github.com/KazekiKitten/fh1-nx) and the FH1-nx contributors for FH1-nx: the deko3d renderer of this
+  branch and the model for these documents. [app/deko3d/README.md](app/deko3d/README.md) has the credits of that renderer.
 
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists all projects and libraries with their licenses.
 

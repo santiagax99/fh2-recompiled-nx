@@ -53,6 +53,9 @@
 #include <rex/thread.h>
 #include <rex/ui/presenter.h>
 #include <rex/ui/startup_stage.h>
+#if defined(FH2_DEKO3D)
+#include "fh2_dk_destinos.h"
+#endif
 #include <rex/ui/vulkan/device.h>
 #include <rex/ui/vulkan/presenter.h>
 #include <rex/ui/vulkan/provider.h>
@@ -771,6 +774,11 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
       return X_STATUS_SUCCESS;
     }
     app_context_ = app_context;
+#if defined(FH2_DEKO3D)
+    if (!provider_) {
+      provider_ = fh2::dk::CrearProveedor();
+    }
+#else
     if (!provider_) {
       // Steps C5c-C6: the XenosRecomp SPIR-V needs capabilities that the VkDevice only
       // enables if they are requested before it is created.
@@ -787,6 +795,7 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
         return X_STATUS_UNSUCCESSFUL;
       }
     }
+#endif
     auto crear = [this]() { presenter_ = provider_->CreatePresenter(); };
     if (app_context_) {
       app_context_->CallInUIThreadSynchronous(crear);
@@ -2607,7 +2616,11 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
   // Step C2: a draw in copy mode is a resolve and/or a clear.
   bool AsegurarDestinos() {
     if (!destinos_ && !destinos_fallidos_) {
+#if defined(FH2_DEKO3D)
+      destinos_ = fh2::dk::CrearDestinos(provider_.get(), memory_);
+#else
       destinos_ = DestinosNativos::Crear(provider_ ? provider_->vulkan_device() : nullptr, memory_);
+#endif
       if (!destinos_) {
         destinos_fallidos_ = true;
         REXLOG_ERROR("[nativo] No se pudieron crear los destinos nativos (C2)");
@@ -4281,6 +4294,12 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
         return;
       }
     }
+#if defined(FH2_DEKO3D)
+    // No game image yet: the deko3d presenter keeps the screen as it is.
+  }
+
+  void DestruirVulkan() { destinos_.reset(); }  // uses the device: before the presenter and the provider
+#else
     presenter_->RefreshGuestOutput(
         kSalidaAncho, kSalidaAlto, kSalidaAncho, kSalidaAlto,
         [this](rex::ui::Presenter::GuestOutputRefreshContext& contexto) {
@@ -4454,6 +4473,7 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
       render_pass_ = VK_NULL_HANDLE;
     }
   }
+#endif  // FH2_DEKO3D
 
   // Report lines go to the report thread (NFSMW_INFORME_ANILLO, see InformeDiferido), except the
   // shutdown ones (forzar), which are written right here so they are not lost.
@@ -5352,7 +5372,11 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
   };
 
   rex::ui::WindowedAppContext* app_context_ = nullptr;
+#if defined(FH2_DEKO3D)
+  std::unique_ptr<rex::ui::GraphicsProvider> provider_;
+#else
   std::unique_ptr<rex::ui::vulkan::VulkanProvider> provider_;
+#endif
   std::unique_ptr<rex::ui::Presenter> presenter_;
 
   rex::memory::Memory* memory_ = nullptr;

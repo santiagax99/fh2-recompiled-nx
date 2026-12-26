@@ -24,7 +24,10 @@ SAIDA=${SAIDA:-$RAIZ/app/out/switch}
 
 [ -x "$DEVKITPRO/devkitA64/bin/aarch64-none-elf-g++" ] || {
   echo "ERROR: devkitA64 not found in $DEVKITPRO (set DEVKITPRO)." >&2; exit 1; }
-[ -n "$NVK_SDK" ] && [ -f "$NVK_SDK/lib/libvulkan.a" ] || {
+# DEKO3D=1: the deko3d renderer, with no Vulkan driver (app/deko3d). Give it its own SAIDA.
+if [ "${DEKO3D:-0}" = 1 ]; then
+  set -- -DFH2_DEKO3D=ON -DREXGLUE_SWITCH_NO_NVK=ON "$@"
+else [ -n "$NVK_SDK" ] && [ -f "$NVK_SDK/lib/libvulkan.a" ]; fi || {
   echo "ERROR: set FH2_SWITCH_NVK_SDK to the Mesa Horizon SDK folder that holds lib/libvulkan.a." >&2; exit 1; }
 [ -f "$RAIZ/app/generated/default/sources.cmake" ] || {
   echo "ERROR: no generated code in app/generated; run ./build_pc.sh (or tools/codegen.sh app) first." >&2; exit 1; }

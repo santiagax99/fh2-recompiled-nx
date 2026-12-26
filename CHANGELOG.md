@@ -5,6 +5,8 @@ Switch. The other changes are only tested on Linux.
 
 ## Not released
 
+- Only in the branch `deko3d`, work in progress: a renderer for the Switch that uses deko3d and not Vulkan, from FH1-nx.
+  It needs shader files of its own. See [docs/deko3d.md](docs/deko3d.md).
 - Less work per draw for the renderer. A new resolved texture no longer drops all cached texture lookups
   (`fh2_nativo_texturas_por_direccion`), and the search for repeated constant blocks is off by default
   (`fh2_nativo_constantes_por_contenido`). Ran on the console in automatic races.

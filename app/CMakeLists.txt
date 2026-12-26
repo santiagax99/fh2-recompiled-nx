@@ -162,6 +162,37 @@ if(REXGLUE_PLATFORM_SWITCH)
     # Line tables for the console profile (rex_perfil.log). Only the ELF gets them: the code and the NRO stay the same.
     set_source_files_properties(src/nativo/nfsmw_nativo_dibujos.cpp src/nativo/nfsmw_nativo_sistema.cpp
                                 PROPERTIES COMPILE_OPTIONS -g1)
+    # The deko3d renderer of FH1-nx (GPL-3.0, deko3d/NOTICE.md) in place of Vulkan. The front end stays; its calls go
+    # through deko3d/fh2_dk_destinos.cpp. It replaces NVK, so it needs REXGLUE_SWITCH_NO_NVK.
+    option(FH2_DEKO3D "Switch: draw with the deko3d renderer instead of Vulkan" OFF)
+    if(FH2_DEKO3D)
+        if(NOT REXGLUE_SWITCH_NO_NVK)
+            message(FATAL_ERROR "FH2_DEKO3D needs REXGLUE_SWITCH_NO_NVK=ON")
+        endif()
+        set(_dk "${CMAKE_CURRENT_SOURCE_DIR}/deko3d")
+        enable_language(C)  # uam has C sources
+        add_subdirectory("${_dk}/thirdparty/uam" uam EXCLUDE_FROM_ALL)
+        file(GLOB _lsfg CONFIGURE_DEPENDS "${_dk}/thirdparty/lsfg-deko3d/src/*.cpp")
+        add_library(lsfg_deko3d STATIC ${_lsfg})
+        target_include_directories(lsfg_deko3d PUBLIC "${_dk}/thirdparty/lsfg-deko3d/include")
+        target_compile_features(lsfg_deko3d PUBLIC cxx_std_20)
+        file(GLOB _dk_sources CONFIGURE_DEPENDS "${_dk}/*.cpp" "${_dk}/renderer/*.cpp")
+        # fh1_dk_glsl.cpp: the SPIR-V path, which the shader package replaces. fh1_dk_uam2.cpp: Switch 2.
+        list(FILTER _dk_sources EXCLUDE REGEX "/(fh1_dk_glsl|fh1_dk_uam2)\\.cpp$")
+        target_sources(fh2 PRIVATE ${_dk_sources})
+        # Only the ring thread runs these: no guard on their static setting caches (as FH1-nx builds them).
+        foreach(_f dibujos destinos geometria texturas smaa)
+            set_source_files_properties("${_dk}/renderer/fh1_dk_${_f}.cpp" PROPERTIES
+                                        COMPILE_OPTIONS "-fno-threadsafe-statics")
+        endforeach()
+        # thirdparty/smaa: the renderer includes ../../thirdparty/smaa.
+        target_include_directories(fh2 PRIVATE "${_dk}" "${_dk}/renderer" "${_dk}/thirdparty/smaa"
+                                   "${_dk}/thirdparty/uam")
+        # REX_HAS_FIDELITYFX_SDK: rexui is built with it and it changes the layout of rex::ui::Presenter, which the
+        # deko3d presenter derives from.
+        target_compile_definitions(fh2 PRIVATE FH2_DEKO3D=1 REX_HAS_FIDELITYFX_SDK=1)
+        target_link_libraries(fh2 PRIVATE uamlib lsfg_deko3d deko3d)
+    endif()
     # Homebrew menu icon: a 256x256 JPEG. Not distributed (it would be the game's art); without
     # tools/switch/icon.jpg the NRO gets libnx's default icon.
     set(FH2_SWITCH_ICON "${CMAKE_CURRENT_SOURCE_DIR}/../tools/switch/icon.jpg")

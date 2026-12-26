@@ -16,8 +16,19 @@ Public License v3.0 (see [LICENSE](LICENSE)).
 | [nfsmw-android](https://github.com/codepdbh/nfsmw-android) | codepdbh | The Android application shell (launcher, SDL3 activity, touch controls, diagnostics) this one was adapted from; the native renderer in `app/src/nativo` (from commit `a7e6e4c`) | GPL-3.0 |
 | [NFS-CARBON-360-ANDROID-RECOMP](https://github.com/codepdbh/NFS-CARBON-360-ANDROID-RECOMP) | codepdbh | The way the native renderer is built for another game (`NFSC_RECOMP`, game hooks and links) followed by `FH2_RECOMP`, and its NFS Carbon translator changes | GPL-3.0 |
 | [XenosRecomp](https://github.com/hedge-dev/XenosRecomp) | hedge-dev and contributors | The shader translator in `tools/xenos/recomp` | MIT ([tools/xenos/recomp/LICENSE.md](tools/xenos/recomp/LICENSE.md)) |
+| [FH1-nx](https://github.com/KazekiKitten/fh1-nx) | KazekiKitten and the FH1-nx contributors | The deko3d renderer in `app/deko3d`, from commit `d4ba17e`, modified. FH2 Recompiled NX is not an official FH1-nx release. Its credits are in [app/deko3d/README.md](app/deko3d/README.md). | GPL-3.0 with additional terms ([app/deko3d/NOTICE.md](app/deko3d/NOTICE.md)) |
+| [XenosRecomp](https://github.com/hedge-dev/XenosRecomp), in the version of [reNut](https://github.com/masterspike52/reNut) and FH1-nx | hedge-dev, masterspike52, KazekiKitten and contributors | The shader translator in `tools/deko3d/xenosrecomp`, modified. Its `thirdparty` folder is not included. | MIT ([tools/deko3d/xenosrecomp/LICENSE.md](tools/deko3d/xenosrecomp/LICENSE.md)) |
 | [NFSMW-Recompiled-Mobile](https://github.com/victorgbd/NFSMW-Recompiled-Mobile) | victorgbd | Performance changes ported to this project: MSAA cap, futex wait for the command ring, FPS counter, launcher menu layout | GPL-3.0 |
 | [ShiftGlue SDK](https://github.com/arcanite24/shiftglue-sdk), the ReXGlue SDK fork of [Pinyon Shift](https://github.com/arcanite24/pinyon-shift) | arcanite24 and the Pinyon Shift contributors | The HDR output of the presenter (`present_hdr` in `sdk/src/ui/vulkan/vulkan_presenter.cpp`, `sdk/src/ui/shaders/hdr_output.ps.glsl`) | BSD-3-Clause |
+
+The deko3d renderer: Based on FH1-nx (https://github.com/KazekiKitten/fh1-nx), licensed under the GNU GPL v3. This is a
+modified version. The folder `app/deko3d/thirdparty` holds three more projects in source form:
+
+| Project | License |
+|---|---|
+| [uam](https://github.com/devkitPro/uam) by fincs, with parts of [Mesa](https://mesa3d.org), modified | zlib style, and Mesa's licenses ([app/deko3d/thirdparty/uam/LICENSE](app/deko3d/thirdparty/uam/LICENSE)) |
+| lsfg-deko3d by PalindromicBreadLoaf | GPL-3.0-or-later ([app/deko3d/thirdparty/lsfg-deko3d/LICENSE](app/deko3d/thirdparty/lsfg-deko3d/LICENSE)) |
+| [SMAA](https://github.com/iryoku/smaa) by Jorge Jimenez and others | MIT ([app/deko3d/thirdparty/smaa/LICENSE.txt](app/deko3d/thirdparty/smaa/LICENSE.txt)) |
 
 Changes made by this project to files under `sdk/` are distributed under the SDK's BSD-3-Clause license, so
 they can be reused by other projects built on the ReXGlue SDK.

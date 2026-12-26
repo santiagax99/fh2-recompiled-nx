@@ -1,0 +1,78 @@
+// FH1-nx: the HUD/UI freshness rule for cached texture bindings (fh1_dk_dibujos.cpp, fh1_dk_texturas.cpp).
+//
+// A format-10 HUD/UI pass (forzar=true) must not trust a binding whose guest-backed textures were only validated in an
+// earlier frame, by sampled bytes, or not at all: the first HUD use in a frame requires a whole current-frame
+// validation. Non-guest-backed results (resolved images whose generations are checked, and empty placeholders) have
+// no guest bytes that could be stale and are marked as proven when they are produced.
+#pragma once
+
+#include <cstdint>
+
+namespace fh1::nativo {
+
+// Whether a cache entry whose stored proof is `validado_entero` can serve a draw in `fotograma`.
+inline bool FrescuraSuficiente(uint64_t validado_entero, uint64_t fotograma, bool forzar) {
+  return !forzar || validado_entero == fotograma;
+}
+
+// The proof stamp to store after a validation: only a whole validation made in this frame (or a non-guest-backed
+// result) is proof; sample-only, deferred and failed checks must store 0 so a HUD hit forces a whole recheck.
+inline uint64_t PruebaDeFrescura(bool fresco, uint64_t fotograma) {
+  return fresco ? fotograma : 0;
+}
+
+// ---- Resolved textures and the game's memory
+
+inline constexpr uint32_t kFotogramasDestinoPropio = 30;
+
+// Whether a fetch of an old resolve is the game reading its own render target, not a texture it loaded there: the same
+// shape and format, and depth (never loaded) or resolved frame after frame. The shadow map
+// (1D6C5000) was given up wrongly in the paint shop (2026-12-25). A car picture is resolved once.
+inline bool EsDestinoPropio(bool misma_forma, uint32_t formato_resuelta, uint32_t formato_fetch, uint32_t fotogramas_resuelta) {
+  const bool profundidad = formato_resuelta == 22 || formato_resuelta == 23;  // k_24_8, k_24_8_FLOAT
+  return misma_forma && formato_resuelta == formato_fetch &&
+         (profundidad || fotogramas_resuelta >= kFotogramasDestinoPropio);
+}
+
+// Whether an 8888 resolve is a picture of a paint job, which the game's CPU reads (it compresses the car's textures, and
+// saves the layout for the workshop and the storefront): the square ones with their mips (`en_pintura`: one was just read)
+// and the 256x128 picture of a vinyl group. The driving frame has none but a few 64x64 and smaller, and those are not.
+inline bool EsFormaDePintura(uint32_t ancho, uint32_t alto, bool en_pintura) {
+  return (ancho == alto && (ancho >= 128 || (en_pintura && ancho >= 32))) || (ancho == 256 && alto == 128);
+}
+
+// Whether an 8888 resolve during a livery bake window (Owner::kLiveryBake, 2000 ms on world/race load) is an actual
+// power-of-two livery texture (1024x1024, 2048x2048, 512x512, 256x128, 512x256, 1024x512, or its mips when
+// `en_pintura`). Rejects the 1280x720 front buffers, 640x360 post-process targets, bloom targets (320x192, 160x96,
+// 96x64), and intermediate GPU-only car side panels (704x306, 680x414, 1888x690 / 1888x160).
+inline bool EsFormaDeLivery(uint32_t ancho, uint32_t alto, bool en_pintura) {
+  const auto pot2 = [](uint32_t v) { return v != 0 && (v & (v - 1u)) == 0; };
+  if (!pot2(ancho) || !pot2(alto)) {
+    return false;
+  }
+  if (ancho >= 32 && alto >= 32 && (ancho >= 128 || alto >= 128)) {
+    return true;
+  }
+  return en_pintura && ancho >= 32 && ancho <= 64 && alto >= 1 && alto <= 64;
+}
+
+// One address's run of such resolves, frame after frame. Its first frames are read back, not all of it: the paint shop's
+// editor draws its 2048x2048 layout every frame. A pause starts another run: a layout is drawn in passes, and each counts.
+struct RachaPintura {
+  static constexpr uint32_t kFotogramas = 8;
+  static constexpr uint64_t kPausa = 4;
+  uint64_t ultimo = 0;  // the last frame, plus 1; 0: none yet
+  uint32_t fotogramas = 0;
+
+  bool SeLee(uint64_t fotograma) {
+    const uint64_t f = fotograma + 1;
+    if (!ultimo || f > ultimo + kPausa) {
+      fotogramas = 0;
+    }
+    fotogramas += f != ultimo || !fotogramas;
+    ultimo = f;
+    return fotogramas <= kFotogramas;
+  }
+};
+
+}  // namespace fh1::nativo

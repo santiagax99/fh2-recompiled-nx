@@ -13,7 +13,10 @@ include_guard(GLOBAL)
 
 set(REXGLUE_SWITCH_NVK_SDK "" CACHE PATH
     "portlibs/switch directory of the Mesa Horizon SDK (static NVK driver)")
-if(NOT EXISTS "${REXGLUE_SWITCH_NVK_SDK}/lib/libvulkan.a")
+# A title with a renderer of its own can leave the driver out: src/ui/switch_no_vulkan.c
+# answers the driver symbols the SDK links by name with "no driver".
+option(REXGLUE_SWITCH_NO_NVK "Switch: do not link Mesa's NVK driver (no Vulkan renderer or presenter)" OFF)
+if(NOT REXGLUE_SWITCH_NO_NVK AND NOT EXISTS "${REXGLUE_SWITCH_NVK_SDK}/lib/libvulkan.a")
     message(FATAL_ERROR
         "REXGLUE_SWITCH_NVK_SDK must point at <mesa-...-horizon-sdk>/opt/devkitpro/portlibs/switch "
         "(no lib/libvulkan.a under '${REXGLUE_SWITCH_NVK_SDK}')")
@@ -31,10 +34,14 @@ if(NOT TARGET rex::nvk)
         "${REXGLUE_SWITCH_NVK_SDK}/lib"
         "${DEVKITPRO}/portlibs/switch/lib"
         "${DEVKITPRO}/libnx/lib")
-    target_link_libraries(rexglue_switch_nvk INTERFACE
-        vulkan expat zstd z nx
-        vulkan expat zstd z nx
-        stdc++ m)
+    if(REXGLUE_SWITCH_NO_NVK)
+        target_link_libraries(rexglue_switch_nvk INTERFACE zstd z nx stdc++ m)
+    else()
+        target_link_libraries(rexglue_switch_nvk INTERFACE
+            vulkan expat zstd z nx
+            vulkan expat zstd z nx
+            stdc++ m)
+    endif()
     target_link_options(rexglue_switch_nvk INTERFACE -pthread)
 endif()
 
@@ -48,9 +55,14 @@ endif()
 #   switch_crash_hooks.c  abort()/exit() reports and stderr to the SD; abort
 #                       must be defined before libc.a is searched
 if(NOT TARGET rexglue_switch_startup)
+    if(REXGLUE_SWITCH_NO_NVK)
+        set(_rexglue_switch_driver_stubs "${CMAKE_CURRENT_LIST_DIR}/../src/ui/switch_no_vulkan.c")
+    else()
+        set(_rexglue_switch_driver_stubs "${CMAKE_CURRENT_LIST_DIR}/../src/ui/switch_elf_stubs.c")
+    endif()
     add_library(rexglue_switch_startup OBJECT
         "${CMAKE_CURRENT_LIST_DIR}/../src/ui/runtime_switch.cpp"
-        "${CMAKE_CURRENT_LIST_DIR}/../src/ui/switch_elf_stubs.c"
+        "${_rexglue_switch_driver_stubs}"
         "${CMAKE_CURRENT_LIST_DIR}/../src/ui/switch_crash_hooks.c"
         "${CMAKE_CURRENT_LIST_DIR}/../src/ui/switch_perf.cpp"
         # FPS and resolution for the console overlays (SaltyNX) and Reverse-NX reading.
