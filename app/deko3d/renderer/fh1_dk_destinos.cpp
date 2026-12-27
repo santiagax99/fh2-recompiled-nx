@@ -3361,7 +3361,8 @@ const ImagenDk* RenderDk::ResueltaEscalada(uint32_t base, const ImagenDk& fuente
   // UNORM resolved textures scaled upward (exp_adjust > 0) need RGBA16_Float so values above 1.0 are preserved;
   // downward scaling (e.g. exp_adjust < 0, tone-map/HDR darkening) stays in the source UNORM format.
   const DkImageFormat formato_salida =
-      ((fuente.formato == DkImageFormat_RGBA8_Unorm || fuente.formato == DkImageFormat_RGB10A2_Unorm) &&
+      ((fuente.formato == DkImageFormat_RGBA8_Unorm || fuente.formato == DkImageFormat_RGB10A2_Unorm ||
+        fuente.formato == DkImageFormat_RGBA16_Unorm || fuente.formato == DkImageFormat_RG16_Unorm) &&
        exponente > 0)
           ? DkImageFormat_RGBA16_Float
           : fuente.formato;

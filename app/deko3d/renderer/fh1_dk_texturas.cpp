@@ -794,7 +794,10 @@ uint32_t RenderDk::PrepararTextura(const uint32_t* f, uint16_t tipo_shader, uint
                               resuelta->formato == DkImageFormat_RG16_Float ||
                               resuelta->formato == DkImageFormat_R32_Float ||
                               resuelta->formato == DkImageFormat_RGBA8_Unorm ||
-                              resuelta->formato == DkImageFormat_RGB10A2_Unorm);
+                              resuelta->formato == DkImageFormat_RGB10A2_Unorm ||
+                              // FH2's depth of field: stored at 1/16, fetched with exp_adjust 4 (unscaled: black).
+                              resuelta->formato == DkImageFormat_RGBA16_Unorm ||
+                              resuelta->formato == DkImageFormat_RG16_Unorm);
       if (ajuste + resuelta->sesgo != 0 && escalable) {
         if (const ImagenDk* escalada = ResueltaEscalada(base & 0x1FFFFFFF, *resuelta, ajuste)) {
           resuelta = escalada;

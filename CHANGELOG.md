@@ -13,6 +13,7 @@ Switch. The other changes are only tested on Linux.
   - The settings template turns the reflections on the cars on. Ran on the console.
   - The reflections at the edge of your car no longer flicker: `fh2_reflexo_faces` is 3 in the template and not 2. Tested
     on the console.
+  - Race intro: the blurred background is no longer black. Tested on the console.
 - Less work per draw for the renderer. A new resolved texture no longer drops all cached texture lookups
   (`fh2_nativo_texturas_por_direccion`), and the search for repeated constant blocks is off by default
   (`fh2_nativo_constantes_por_contenido`). Ran on the console in automatic races.
