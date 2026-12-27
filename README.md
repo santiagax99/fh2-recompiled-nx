@@ -11,6 +11,13 @@ Android and Linux. Its Switch build started in [antoxa2584x's fork](https://gith
 The Android and Linux versions are still in this repository. [README.upstream.md](README.upstream.md)
 ([Português](README.pt-BR.md)) describes them.
 
+## The two branches
+
+| Branch | Renderer | State |
+|---|---|---|
+| `main` | Vulkan (Mesa's NVK driver) | This page describes it. |
+| [`deko3d`](https://github.com/santiagax99/fh2-recompiled-nx/tree/deko3d) | deko3d, based on [FH1-nx](https://github.com/KazekiKitten/fh1-nx) | Work in progress, for developers. It needs shader files of its own. [Its document](https://github.com/santiagax99/fh2-recompiled-nx/blob/deko3d/docs/deko3d.md) has the state, the known problems and the build steps. |
+
 ## Status
 
 Work in progress. The game starts, you can drive in free roam and race, with sound, and it saves. Known problems:
