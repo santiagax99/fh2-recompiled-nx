@@ -11,16 +11,16 @@ problems to this repository and not to them. [NOTICE.md](NOTICE.md) and [LICENSE
 ## What comes from where
 
 `renderer/`, `live/`, `thirdparty/`, `fh1_dk_apoyo.cpp` and the two `fh1_fps_overlay` headers are copies from FH1-nx, commit
-`d4ba17e` (2026-12-26). FH2 Recompiled NX changed these files on 2026-12-26. The comments that start with "FH2" mark the
+`d4ba17e` (2026-12-26). FH2 Recompiled NX changed these files on 2026-12-26 and 2026-12-27. The comments that start with "FH2" mark the
 changes:
 
 | File in `renderer/` | Change |
 |---|---|
 | `fh1_ajustes_graficos.cpp` | anti-aliasing is off by default |
-| `fh1_dk_destinos.cpp`, `fh1_dk_render.h`, `fh1_nativo_destinos.h` | resolves in strips and to shared addresses, read-back of single resolves, other defaults |
+| `fh1_dk_destinos.cpp`, `fh1_dk_render.h`, `fh1_nativo_destinos.h` | resolves in strips and to shared addresses, read-back of single resolves, a scaled copy of 16-bit resolves, other defaults |
 | `fh1_dk_dibujos.cpp` | FH2's condition for the reset of the headlight mask, FH2's shader and conditions for the cut of the headlight passes |
 | `fh1_dk_nucleo.cpp`, `fh1_dk_nucleo.h` | a wait for one submitted work |
-| `fh1_dk_texturas.cpp` | the mip bias of the game's textures, byte reads of depth in more formats |
+| `fh1_dk_texturas.cpp` | the mip bias of the game's textures, byte reads of depth in more formats, the exponent of the fetch for 16-bit resolves |
 
 FH2 Recompiled NX added `fh2_dk_destinos.cpp`, `fh2_dk_destinos.h` and `fh2_dk_stubs.cpp`. They connect FH2's command reader
 to the renderer.

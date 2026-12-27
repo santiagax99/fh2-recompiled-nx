@@ -17,7 +17,9 @@ Based on FH1-nx (https://github.com/KazekiKitten/fh1-nx), licensed under the GNU
 
 The branch `deko3d` adds a second renderer for the Switch, which draws with deko3d and not with Vulkan. It is work in
 progress. The renderer is a modified version of the one in FH1-nx. This project is not an official FH1-nx release.
-[docs/deko3d.md](docs/deko3d.md) has the state and the build steps.
+[docs/deko3d.md](docs/deko3d.md) has the state, the known problems and the build steps.
+
+The rest of this page describes the Vulkan form, as in the branch `main`.
 
 ## Status
 
