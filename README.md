@@ -20,7 +20,6 @@ Work in progress. The game starts, you can drive in free roam and race, with sou
 ran at 28 to 30 fps in our newest test. See [Performance](#performance). Known problems:
 
 - The cars of the opponents reflect a sky that is too bright. The settings template turns these reflections off.
-- The menu was broken once, in the very first start. After a restart it was correct. The cause is not known.
 - Nobody checked long sessions, the screens after a race, the car dealer, the paint shop, docked mode or online play.
 
 [docs/deko3d.md](docs/deko3d.md) has the full list.

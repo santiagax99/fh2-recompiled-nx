@@ -18,8 +18,6 @@ Known problems:
 - The cars of the opponents reflect a sky that is too bright, also in the evening. The template turns these reflections off
   (`fh2_opponent_reflections = false`).
 - The motion blur also smears the cabin and the mirrors in the cockpit view. It is off by default (`fh2_motion_blur`).
-- The menu was broken once, in the very first start of a new build. After a restart it was correct. The log shows no error of
-  the renderer, and the cause is not known. If you see it, start the game again.
 - The log can say that two sound banks are missing (`AMB_Park.fsb`, `AMB_SanGimino.fsb`). The cause is not known.
 - An older build had a music stutter after a world load. Nobody checked it again.
 
