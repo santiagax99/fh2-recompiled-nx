@@ -23,6 +23,8 @@
 #include <rex/ui/ui_event.h>
 #include <rex/ui/window.h>
 #if REX_PLATFORM_SWITCH
+#include <switch.h>
+
 #include <rex/ui/switch_imgui_input.h>
 #endif
 
@@ -273,6 +275,20 @@ void ImGuiDrawer::LoadFonts() {
       break;
     }
   }
+#if REX_PLATFORM_SWITCH
+  // The console's own font. The atlas reads the shared memory in place, so pl:u stays open.
+  static const bool pl_ready = R_SUCCEEDED(plInitialize(PlServiceType_User));
+  PlFontData system_font;
+  if (pl_ready && R_SUCCEEDED(plGetSharedFontByType(&system_font, PlSharedFontType_Standard))) {
+    ImFontConfig system_font_config;
+    system_font_config.MergeMode = true;
+    system_font_config.OversampleH = system_font_config.OversampleV = 1;
+    system_font_config.PixelSnapH = true;
+    system_font_config.FontDataOwnedByAtlas = false;
+    extra_font_loaded = io.Fonts->AddFontFromMemoryTTF(system_font.address, int(system_font.size), 12.0f,
+                                                       &system_font_config, extra_glyph_ranges) != nullptr;
+  }
+#endif
   if (!extra_font_loaded) {
     REXLOG_WARN("No system font with Cyrillic found; Russian and Polish letters will show as '?'");
   }
