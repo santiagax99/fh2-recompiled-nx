@@ -8,7 +8,7 @@
 
 # ---- Renderer -------------------------------------------------------------------------------------------------------
 
-# The native renderer. Keep this line: without it the game shows no picture. It needs four shader files next to the
+# The native renderer. Keep this line: without it the game shows no picture. It needs two shader files next to the
 # program (docs/deko3d.md).
 nfsmw_renderizador = "nativo"
 

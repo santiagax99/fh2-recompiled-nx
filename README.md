@@ -20,9 +20,8 @@ Work in progress. The game starts, you can drive in free roam and race, with sou
 ran at 28 to 30 fps in our newest test. See [Performance](#performance). Known problems:
 
 - The cars of the opponents reflect a sky that is too bright. The settings template turns these reflections off.
-- Four of the game's shaders do not translate.
+- The menu was broken once, in the very first start. After a restart it was correct. The cause is not known.
 - Nobody checked long sessions, the screens after a race, the car dealer, the paint shop, docked mode or online play.
-- The three shader files for deko3d need tools that you must build yourself.
 
 [docs/deko3d.md](docs/deko3d.md) has the full list.
 
@@ -40,13 +39,17 @@ ran at 28 to 30 fps in our newest test. See [Performance](#performance). Known p
 - **A start with title takeover.** Hold R while you start any game, then choose FH2 Recompiled in the homebrew menu. Album
   (applet) mode does not have enough memory.
 - **About 9.5 GB free** on the SD card.
-- **A Linux PC** for the shader files. The program does not include them, because they are made from the game's own files.
+- **A PC** with Chrome or Edge, or with Python, for the game files.
 
 ## Installing
 
 1. **The program.** Extract `fh2-recompiled-nx-<version>.zip` into `sdmc:/switch/`. If there is no release yet, build it from
    source.
-2. **Your game files.** Run the preparation tool on the PC:
+2. **Your game files.** Open the [installer page](https://santiagax99.github.io/fh2-nx-installer/) in Chrome or Edge on a PC
+   and give it your ISO. It works in the browser and uploads nothing. Extract its `fh2-game-files.zip` into
+   `sdmc:/switch/`.
+
+   Or run the preparation tool, which also converts the sound banks to PCM. That saves CPU time in the game:
 
    ```sh
    python3 tools/switch/prepare_game.py /path/to/ForzaHorizon2.iso /path/to/new-folder
@@ -54,8 +57,11 @@ ran at 28 to 30 fps in our newest test. See [Performance](#performance). Known p
 
    Copy `new-folder/fh2` into `sdmc:/switch/` too. The tool sends nothing over the network.
    [docs/game-files.md](docs/game-files.md) says what the tool needs and what it makes.
-3. **The shader files for deko3d.** Make them with `tools/deko3d/shader_package.sh` and copy them next to `fh2.nro`.
-   [docs/deko3d.md](docs/deko3d.md#shaders) has the steps. This script is for developers.
+3. **The shader files.** `deko3d_glsl.bin` and `shadercache_dksh.bin` must be next to `fh2.nro`. If your zip does not have
+   them, make them with `tools/deko3d/shader_package.sh`. [docs/deko3d.md](docs/deko3d.md#shaders) has the steps. This script
+   is for developers.
+
+The first start also collects the original shaders from your game files. This takes some seconds.
 
 At the end you have:
 
@@ -63,8 +69,6 @@ At the end you have:
 sdmc:/switch/fh2/
   fh2.nro              the program
   fh2.toml             the settings
-  fh2_shaders.nfsp     the shader library
-  fh2_shaders.nfsspv   the table of the shaders for deko3d
   deko3d_glsl.bin      the shaders for deko3d
   shadercache_dksh.bin compiled shaders (optional, saves time while you play)
   game_root/           your game files
@@ -73,8 +77,8 @@ sdmc:/switch/fh2/
 
 ### Updating
 
-Replace `fh2.nro`. Keep `fh2.toml` if you changed it: a full extract of the zip replaces it. `game_root` and `overrides`
-stay as they are. The release notes say when you must make the shader files again.
+Replace `fh2.nro` and the two shader files. Keep `fh2.toml` if you changed it: a full extract of the zip replaces it.
+`game_root` and `overrides` stay as they are. You can delete `fh2_shaders.nfsp` and `fh2_shaders.nfsspv` from older builds.
 
 Your saves are in `sdmc:/switch/fh2/fh2/`. Do not delete that folder. Make a copy of it before an update.
 

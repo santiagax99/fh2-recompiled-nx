@@ -1,7 +1,8 @@
 #!/bin/bash
 # FH2's shaders for the deko3d renderer: containers -> XenosRecomp (Renut) -> SPIR-V -> GLSL -> package, library and
 # DKSH cache. Input: the containers that tools/xenos/biblioteca.sh extracts. Everything it writes is made from the
-# game: never commit or share it.
+# game: never commit it. The console needs deko3d_glsl.bin and shadercache_dksh.bin. fh2_shaders.nfsspv holds the
+# original shaders and is only the reference for tools/tests/fh2_dk_library_test.sh: never share it.
 #
 #   TOOLS=<uam, SPIRV-Cross, dxc, XenosRecomp> FH1NX=<fh1-nx tools> CONTAINERS=<dir> OUT=<dir> shader_package.sh [stage...]
 #

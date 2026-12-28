@@ -111,7 +111,7 @@ if(REXSDK_DIR)
 endif()
 
 # Nintendo Switch (./build_switch.sh): fh2.nro next to the ELF. On the SD card it goes in sdmc:/switch/fh2/, with
-# the extracted game_root/ folder (and fh2_shaders.nfsp for the native renderer) beside it. Launched with title
+# the extracted game_root/ folder and the shader files (docs/deko3d.md) beside it. Launched with title
 # takeover: in applet mode the process gets about 400 MB (sdk/src/ui/runtime_switch.cpp).
 if(REXGLUE_PLATFORM_SWITCH)
     # CPU, GPU and memory clocks (fh2_switch_boost, off by default: the docked rates in both modes).

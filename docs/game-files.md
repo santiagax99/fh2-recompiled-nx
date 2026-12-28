@@ -10,8 +10,8 @@ how to make them. This repository and its releases contain none of them. Never s
 | `fh2.nro` | the program | about 80 MB | yes |
 | `fh2.toml` | the settings | small | yes: without it the game shows no picture |
 | `game_root/` | the files of the disc (2988 files) | 7.3 GB | yes |
-| `fh2_shaders.nfsp` | the shader library: tells the program which shader the game loads | 78 MB | yes |
-| `fh2_shaders.nfsspv`, `deko3d_glsl.bin`, `shadercache_dksh.bin` | the game's shaders for deko3d ([deko3d.md](deko3d.md#shaders)) | | yes. The last one only saves time. |
+| `deko3d_glsl.bin` | the game's shaders, translated for deko3d ([deko3d.md](deko3d.md#shaders)) | 4 MB | yes |
+| `shadercache_dksh.bin` | the same shaders, compiled | 45 MB | no, but it saves time while you play |
 | `overrides/` | sound banks as PCM | 2.1 GB | no, but they save CPU time |
 
 The program makes these files itself:
@@ -19,6 +19,7 @@ The program makes these files itself:
 | Path in `sdmc:/switch/fh2/` | What it is |
 |---|---|
 | `fh2/` | the saves and the cache. The cache is in a `cache` folder in it. Keep this folder when you update. |
+| `cache/` | the shader library, about 6 MB. The first start makes it from your game files. It holds the original shaders of the game, so never share it. |
 | `logs/` | the last 20 logs |
 
 Together they need about 9.5 GB on the SD card.
@@ -35,14 +36,15 @@ The program looks for a folder `overrides` next to the NRO. A file in it replace
 
 ### The shader library
 
+**A player on the Switch does not need this library.** The Switch program makes its own at the first start
+([deko3d.md](deko3d.md#shaders)). The Linux and Android versions need it as `fh2_shaders.nfsp`.
+
 The native renderer cannot use the Xbox 360 shaders directly. `tools/xenos/biblioteca.sh` extracts them, translates them to
-SPIR-V and packs them. The Switch program uses this library only to recognize the shaders, and it draws with the files for
-deko3d. The library has 3729 shaders. Four shaders do not translate.
+SPIR-V and packs them. The library has 3729 shaders. Four shaders do not translate.
 
 One more shader exists only while the game runs, because the game puts it together in memory
 (`v_7DF2D08F4E839FB6_54`). A Linux run with `--fh2_nativo_volcar_sueltos=FOLDER` writes it. Set `SUELTOS=FOLDER` for
-the preparation tool to add it. The library that we use on the console has it. With the library
-of 3729 shaders a Linux run showed a correct picture in free roam. We did not test that library on the console.
+the preparation tool to add it. With the library of 3729 shaders a Linux run showed a correct picture in free roam.
 
 ## Editions
 
@@ -61,8 +63,7 @@ sample and not the whole code.
 
 ## The preparation tool
 
-`tools/switch/prepare_game.py` makes everything in one step, except the three shader files for deko3d. For those, run
-`tools/deko3d/shader_package.sh` after it ([deko3d.md](deko3d.md#shaders)).
+`tools/switch/prepare_game.py` makes `game_root` and `overrides` in one step.
 
 ```sh
 python3 tools/switch/prepare_game.py /path/to/ForzaHorizon2.iso /path/to/new-folder
@@ -72,11 +73,11 @@ The source can also be a folder with the extracted files. The tool only reads it
 except that the shader step downloads its compiler. The result is `new-folder/fh2`. Copy that folder into
 `sdmc:/switch/`, next to the files of the release.
 
-| Step | Needs | Time on our server | Option to skip it |
+| Step | Needs | Time on our server | Option |
 |---|---|---|---|
 | Copy the files, check the edition | Python 3.8 or later | about 10 s | |
-| Sound banks to PCM | `ffmpeg` with the decoder `xma2` | about 5.5 minutes | `--no-sound` |
-| Shader library | Linux x86-64, this repository, `rexglue` | about 5.5 minutes | `--no-shaders` |
+| Sound banks to PCM | `ffmpeg` with the decoder `xma2` | about 5.5 minutes | `--no-sound` leaves it out |
+| Shader library, for developers | Linux x86-64, this repository, `rexglue` | about 5.5 minutes | `--shaders` adds it |
 
 The server also compiled the program during these measurements. A free computer can be faster.
 
@@ -101,28 +102,15 @@ The tool stops when `default.xex` is not in the table of editions. `--any-editio
 
    ```sh
    SPIRV_VAL=/usr/bin/spirv-val SPIRV_OPT=/usr/bin/spirv-opt FH2_SPIRV_MARCA=v2025.1 \
-     python3 tools/switch/prepare_game.py ...
+     python3 tools/switch/prepare_game.py --shaders ...
    ```
 
    Our library was made with v2025.1.
 
-## An installer for everybody
+We ran the tool only on Linux. The files and the sound steps are plain Python and `ffmpeg`.
 
-[fh1-nx](https://github.com/KazekiKitten/fh1-nx) has a web page that reads the ISO in the browser and gives a zip for
-the SD card. Its releases contain the translated shaders, so the page only has to copy game files. This project does not
-do that now. This section says what such a page would need here.
+## The installer page
 
-**Design.** A static page with no server part. The user picks the ISO or a folder. The page reads the disc's file table
-(as `tools/fase1_extraer.py` does), checks the SHA-256 of `default.xex`, and writes `fh2/game_root` into a folder or a
-zip. All data stays on the computer.
-
-**What is missing:**
-
-- **Shaders.** The chain needs a C++ translator (XenosRecomp), DXC and SPIRV-Tools. For a page, all three must become
-  WebAssembly, or the releases must contain the finished library. The library is made from the game's shaders, so this
-  is a legal decision and not a technical one.
-- **The Direct3D shaders in the program image.** `rexglue` unpacks the XEX files now. A page needs its own code for that.
-- **Sound.** The XMA decoder of FFmpeg as WebAssembly. A page can also leave this step out, because the game plays the
-  original banks too.
-- **Windows and macOS.** The files and the sound steps are plain Python and `ffmpeg`. We ran them only on Linux. The
-  shader step is a Bash script for Linux. It can work in WSL2, but nobody tested that.
+The [installer page](https://santiagax99.github.io/fh2-nx-installer/) makes `game_root` in the browser from your ISO, and
+uploads nothing. It does not convert the sound banks. The game then plays the original banks, which costs CPU time. Its
+source is [fh2-nx-installer](https://github.com/santiagax99/fh2-nx-installer), a modified copy of the installer of FH1-nx.

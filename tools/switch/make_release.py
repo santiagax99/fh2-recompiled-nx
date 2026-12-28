@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Packs a built NRO into app/out/release/fh2-recompiled-nx-<version>.zip, to extract into sdmc:/switch/.
 
-    python3 tools/switch/make_release.py [--nro app/out/switch/fh2.nro] [--out app/out/release]
+    python3 tools/switch/make_release.py [--nro app/out/switch/fh2.nro] [--out app/out/release] [--shaders FOLDER]
 
-The zip holds the files of CONTENTS below and nothing else: no game data. Run it in the tree that built the NRO, after
-the steps in docs/switch.md ("Make a release"). It publishes nothing.
+The zip holds the files of CONTENTS below. --shaders also adds the two translated shader files of a folder that
+tools/deko3d/shader_package.sh made, and never the original shaders. Those two are made from the game: decide if you want
+to publish them. Run it in the tree that built the NRO, after the steps in docs/switch.md ("Make a release"). It publishes
+nothing.
 """
 import argparse
 import hashlib
@@ -51,7 +53,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--nro", default=os.path.join(REPO, "app", "out", "switch", "fh2.nro"))
     parser.add_argument("--out", default=os.path.join(REPO, "app", "out", "release"))
+    parser.add_argument("--shaders", help="the folder with deko3d_glsl.bin and shadercache_dksh.bin")
     args = parser.parse_args()
+    contents = dict(CONTENTS)
+    if args.shaders:
+        for name in ("deko3d_glsl.bin", "shadercache_dksh.bin"):
+            contents["fh2/" + name] = os.path.join(os.path.abspath(args.shaders), name)
 
     with open(args.nro, "rb") as f:
         nro = f.read()
@@ -66,11 +73,11 @@ def main():
     target = os.path.join(args.out, f"fh2-recompiled-nx-{version}.zip")
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         z.writestr(zipfile.ZipInfo("fh2/fh2.nro"), nro, zipfile.ZIP_DEFLATED)
-        for name, source in CONTENTS.items():
+        for name, source in contents.items():
             with open(os.path.join(REPO, source), "rb") as f:
                 z.writestr(zipfile.ZipInfo(name), f.read(), zipfile.ZIP_DEFLATED)
     with zipfile.ZipFile(target) as z:
-        if z.testzip() or sorted(z.namelist()) != sorted([*CONTENTS, "fh2/fh2.nro"]) or z.read("fh2/fh2.nro") != nro:
+        if z.testzip() or sorted(z.namelist()) != sorted([*contents, "fh2/fh2.nro"]) or z.read("fh2/fh2.nro") != nro:
             fail(f"{target} is not correct")
 
     with open(target, "rb") as f:

@@ -90,8 +90,9 @@ the program changes nothing unless `fh2_switch_clock_force` is on.
 
 ## Make a release
 
-A release is one zip with the NRO, the settings template, the license and the notices. It holds no game files, no shaders
-and no converted sound.
+A release is one zip with the NRO, the settings template, the license and the notices. It holds no game files, no original
+shaders and no converted sound. `--shaders FOLDER` adds the two translated shader files ([deko3d.md](deko3d.md#shaders)).
+They are made from the game, so decide if you want to publish them.
 
 1. Raise `VERSION` in `rexglue_switch_add_nro` in `app/CMakeLists.txt`, commit, and tag the commit as `nx-v<version>`.
    Tags without `nx-` belong to the upstream project. The GPL asks for the source of exactly this build.
@@ -107,7 +108,8 @@ and no converted sound.
    `sdmc:/switch/`. The version comes from the NRO. The tool stops if the NRO holds the path of your home folder. It prints the SHA-256 of the
    zip and the edition of the game in `assets/game_root`.
 5. Write the edition into the release notes, and say which editions somebody tested. See
-   [Editions](game-files.md#editions). Say also if players must make the shader library again: they must when `tools/xenos/`, `tools/deko3d/` or the shader code in `app/deko3d` changed.
+   [Editions](game-files.md#editions). Say also if players
+   need new shader files: they do when `tools/xenos/`, `tools/deko3d/` or the shader code in `app/deko3d` changed.
 
 The NRO contains the game's program code in translated form, as the APK of upstream does. Decide if you want to publish that
 before you upload it.

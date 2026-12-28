@@ -55,7 +55,10 @@
 #include <rex/ui/presenter.h>
 #include <rex/ui/startup_stage.h>
 #if defined(FH2_DEKO3D)
+#include <rex/runtime.h>
+
 #include "fh2_dk_destinos.h"
+#include "fh2_dk_library.h"
 #endif
 #include <rex/ui/vulkan/device.h>
 #include <rex/ui/vulkan/presenter.h>
@@ -840,6 +843,15 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
     if (activo_.exchange(true)) {
       return X_STATUS_SUCCESS;
     }
+#if defined(FH2_DEKO3D)
+    // Step C5a with deko3d: the console makes the library from the game's files at the first start, or when the file is
+    // damaged. This runs before the game's executable is loaded, as MakeLibrary needs.
+    if (shaders_.Cargar(fh2::dk::LibraryPath()) ||
+        (fh2::dk::MakeLibrary(kernel_state_, kernel_state_->emulator()->game_data_root()) &&
+         shaders_.Cargar(fh2::dk::LibraryPath()))) {
+      ActivarGanchos(&shaders_);  // step C5b: shader objects and Draw* records
+    }
+#else
     // Step C5a: the NFSSPV library sits next to the executable (it is built from the game
     // data, so it is not distributed). Without it the game still runs, without identification.
     // Next to the executable (the app folder on Android) or, failing that, with the game files, where it
@@ -875,6 +887,7 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
     if (shaders_.Cargar(biblioteca)) {
       ActivarGanchos(&shaders_);  // step C5b: shader objects and Draw* records
     }
+#endif
     ultimo_informe_ = Reloj::now();
     ultimo_tiempo_informe_ = ultimo_informe_;
     inicio_sistema_ = ultimo_informe_;

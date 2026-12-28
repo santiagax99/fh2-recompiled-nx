@@ -69,7 +69,8 @@ void U64(std::vector<uint8_t>& d, uint64_t v) {
   U32(d, uint32_t(v)); U32(d, uint32_t(v >> 32));
 }
 
-void Validar(Shader& s) {
+// Version 2 holds containers only, with no SPIR-V: the deko3d renderer has their GLSL in its package.
+void Validar(Shader& s, bool solo_contenedor = false) {
   Exigir(s.original.size() >= 24 && s.original.size() <= kMaxOriginal,
          "Longitud del contenedor fuera de limites");
   const uint32_t firma = BE(s.original.data());
@@ -84,6 +85,7 @@ void Validar(Shader& s) {
          "Longitudes del contenedor incoherentes");
   s.vertices = (firma & 1) != 0;
   s.huella = XXH3_64bits(s.original.data(), s.original.size());
+  if (solo_contenedor) return;
   Exigir(s.spirv.size() >= 5 && s.spirv.size() <= kMaxSpirv / 4,
          "Longitud SPIR-V fuera de limites");
   Exigir(s.spirv[0] == 0x07230203 && s.spirv[4] == 0,
@@ -116,7 +118,9 @@ void BibliotecaShaders::Cargar(std::span<const uint8_t> archivo) {
   Lector l{archivo};
   auto firma = l.Tomar(8);
   Exigir(std::equal(firma.begin(), firma.end(), kFirma.begin()), "Firma de paquete desconocida");
-  Exigir(l.U32() == 1, "Version de paquete no admitida");
+  const uint32_t version = l.U32();
+  Exigir(version == 1 || version == 2, "Version de paquete no admitida");
+  const bool solo_contenedores = version == 2;
   const uint32_t cantidad = l.U32();
   Exigir(cantidad && cantidad <= kMaxShaders, "Cantidad de shaders fuera de limites");
   const uint64_t huella = l.U64();
@@ -128,7 +132,8 @@ void BibliotecaShaders::Cargar(std::span<const uint8_t> archivo) {
     const uint32_t original = l.U32(), palabras = l.U32();
     const uint64_t esperada = l.U64();
     Exigir(original >= 24 && original <= kMaxOriginal &&
-               palabras >= 5 && palabras <= kMaxSpirv / 4, "Entrada demasiado grande");
+               (solo_contenedores ? palabras == 0 : palabras >= 5 && palabras <= kMaxSpirv / 4),
+           "Entrada demasiado grande");
     Shader s;
     auto datos = l.Tomar(original);
     s.original.assign(datos.begin(), datos.end());
@@ -136,7 +141,7 @@ void BibliotecaShaders::Cargar(std::span<const uint8_t> archivo) {
     Lector codigo{l.Tomar(size_t(palabras) * 4)};
     s.spirv.reserve(palabras);
     for (uint32_t j = 0; j < palabras; ++j) s.spirv.push_back(codigo.U32());
-    Validar(s);
+    Validar(s, solo_contenedores);
     Exigir(s.huella == esperada, "Huella de contenedor incorrecta");
     if (!nuevos.empty()) Exigir(Menor(nuevos.back(), s), "Entradas repetidas o desordenadas");
     nuevos.push_back(std::move(s));

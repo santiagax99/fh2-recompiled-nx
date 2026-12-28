@@ -18,6 +18,8 @@ Known problems:
 - The cars of the opponents reflect a sky that is too bright, also in the evening. The template turns these reflections off
   (`fh2_opponent_reflections = false`).
 - The motion blur also smears the cabin and the mirrors in the cockpit view. It is off by default (`fh2_motion_blur`).
+- The menu was broken once, in the very first start of a new build. After a restart it was correct. The log shows no error of
+  the renderer, and the cause is not known. If you see it, start the game again.
 - The log can say that two sound banks are missing (`AMB_Park.fsb`, `AMB_SanGimino.fsb`). The cause is not known.
 - An older build had a music stutter after a world load. Nobody checked it again.
 
@@ -38,7 +40,8 @@ These numbers need all of this:
   `fh2_audio_estereo = true`, `fh2_audio_mezcla_hz = 32000` and `switch_read_ends_watch = true`
 - the sound banks as PCM ([game-files.md](game-files.md))
 
-Without them the game is slower, and we did not measure how much. At the start of a race the three CPU cores are at 92 to
+Without them the game is slower, and we did not measure how much. The measurement is from a build before the program
+collected its shaders itself. Nobody measured the start of a race after that change. At the start of a race the three CPU cores are at 92 to
 100 %. Rain costs about 2 ms of GPU time per frame.
 
 ## Settings menu
@@ -65,21 +68,30 @@ files.
 
 The program needs these files next to the NRO:
 
-| File | Content | Made by |
-|---|---|---|
-| `fh2_shaders.nfsp` | tells the program which shader the game loads | `tools/switch/prepare_game.py` |
-| `fh2_shaders.nfsspv` | the table that finds a shader | `tools/deko3d/shader_package.sh` |
-| `deko3d_glsl.bin` | the game's shaders as GLSL | `tools/deko3d/shader_package.sh` |
-| `shadercache_dksh.bin` | compiled shaders. The console compiles what is not in this file, and that takes time while you play. | `tools/deko3d/shader_package.sh` |
+| File | Content |
+|---|---|
+| `deko3d_glsl.bin` | the game's shaders, translated to GLSL |
+| `shadercache_dksh.bin` | compiled shaders. The console compiles what is not in this file, and that takes time while you play. |
 
-These files are made from the game. Do not share them.
+Both files are made from the game's shaders. `tools/deko3d/shader_package.sh` makes them.
 
-If you made the last three files with commit `28f89c1`, make them again from the stage `glsl`. The old files draw the
-background of the menus too small when the dynamic resolution is active.
+The renderer also needs the original shaders of the game. At the first start the program collects them from your own game
+files and writes them to `cache/shaders_<number>.nfsspv` next to the NRO. This took 2.5 seconds on the console. It reads
+these files, so do not remove them from `game_root`:
 
-[game-files.md](game-files.md) describes `prepare_game.py`. Run it first: it leaves the extracted shader containers in
-`app/out/shaders_fh2/contenedores`. `shader_package.sh` makes the other three files from them. It is a script for developers:
-you must build its tools yourself. The head of the script lists its inputs:
+- the `.fxobj` files in `media/shaders`
+- the zips in `media/tracks`
+- `default.xex` and `XMediaFacade_default.xex`
+
+If shaders are missing, the log says how many, and the next start tries again. Never share the file in `cache`: it holds the
+original shaders. Older builds read `fh2_shaders.nfsp` and `fh2_shaders.nfsspv` next to the NRO. The Switch version does not
+use them any more.
+
+### Make the two files
+
+`shader_package.sh` is a script for developers: you must build its tools yourself. Run
+`tools/switch/prepare_game.py --shaders` first ([game-files.md](game-files.md)). It leaves the extracted shader containers
+in `app/out/shaders_fh2/contenedores`. The head of the script lists its inputs:
 
 | Input | What it is |
 |---|---|
@@ -87,7 +99,10 @@ you must build its tools yourself. The head of the script lists its inputs:
 | `FH1NX` | the folder `tools/` of FH1-nx, commit `d4ba17e` |
 | `PRECOMPILE` | the program of `tools/dksh_precompile` in FH1-nx |
 | `CONTAINERS` | the extracted shader containers |
-| `OUT` | the output folder. The three files are in its folder `sd`. |
+| `OUT` | the output folder. The two files are in its folder `sd`. |
+
+The folder `sd` also gets `fh2_shaders.nfsspv`. It is only the reference for the test `tools/tests/fh2_dk_library_test.sh`,
+which checks that the program makes the same bytes. It holds the original shaders, so never share it.
 
 The source for `xenosrecomp-src` is `tools/deko3d/xenosrecomp`, a modified copy of XenosRecomp. Its folder `thirdparty/` is not
 in this repository. Take it from `thirdparty/reblue-XenosRecomp/thirdparty` of FH1-nx, or from the repositories in

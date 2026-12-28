@@ -23,6 +23,7 @@
 #include "fh1_nativo_shaders.h"
 #include "fh1_shader_library.h"
 #include "fh1_weather_sky.h"
+#include "fh2_dk_library.h"
 #include "nfsmw_nativo_shaders.h"
 #include "nfsmw_shader_library.h"
 
@@ -61,8 +62,8 @@ class DestinosDk final : public n::DestinosNativos {
       REXLOG_ERROR("[fh2-dk] GLSL package deko3d_glsl.bin: {}; nothing will be drawn", motivo);
       return false;
     }
-    if (!biblioteca_.Cargar(carpeta / "fh2_shaders.nfsspv")) {
-      REXLOG_ERROR("[fh2-dk] shader library fh2_shaders.nfsspv not loaded; nothing will be drawn");
+    if (!biblioteca_.Cargar(LibraryPath())) {
+      REXLOG_ERROR("[fh2-dk] shader library {} not loaded; nothing will be drawn", LibraryPath().string());
       return false;
     }
     fh1::ajustes::VigilarAjustesEnVivo();

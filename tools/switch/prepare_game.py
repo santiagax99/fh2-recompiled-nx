@@ -1,20 +1,21 @@
 #!/usr/bin/env python3
 """Makes the game files for the Switch port from your own copy of Forza Horizon 2 (Xbox 360).
 
-    python3 tools/switch/prepare_game.py SOURCE OUT [--no-sound] [--no-shaders] [--any-edition]
+    python3 tools/switch/prepare_game.py SOURCE OUT [--no-sound] [--shaders] [--any-edition]
 
 SOURCE is your disc image (.iso) or a folder with its extracted files. OUT must be a new or empty folder. The tool only
 reads SOURCE, and it sends nothing over the network. It writes:
 
     OUT/fh2/game_root/         the files of the disc
     OUT/fh2/overrides/         the XMA sound banks as PCM: the console decodes no XMA while you drive
-    OUT/fh2/fh2_shaders.nfsp   the game's shaders, translated for the native renderer
+    OUT/fh2/fh2_shaders.nfsp   only with --shaders: the shader library of the Linux and Android versions
 
 Copy OUT/fh2 into sdmc:/switch/. The result is made from the game's data: never share it.
 
-The files and the sound need Python 3.8+, and ffmpeg with the xma2 decoder. The shaders need Linux x86-64 and a
-checkout of this repository with the third-party sources, gcc, and the "rexglue" program built from sdk/
-(docs/game-files.md). tools/xenos/biblioteca.sh downloads the shader compiler.
+The files and the sound need Python 3.8+, and ffmpeg with the xma2 decoder. The Switch program does not read the shader
+library. Developers need the step, because it also leaves the shader containers for tools/deko3d/shader_package.sh. It
+needs Linux x86-64 and a checkout of this repository with the third-party sources, gcc, and the "rexglue" program built
+from sdk/ (docs/game-files.md). tools/xenos/biblioteca.sh downloads the shader compiler.
 """
 import argparse
 import hashlib
@@ -173,7 +174,7 @@ def main():
     parser.add_argument("source")
     parser.add_argument("out")
     parser.add_argument("--no-sound", action="store_true", help="do not convert the sound banks")
-    parser.add_argument("--no-shaders", action="store_true", help="do not build the shader library")
+    parser.add_argument("--shaders", action="store_true", help="also build the shader library (for developers)")
     parser.add_argument("--any-edition", action="store_true", help="go on with a default.xex that is not in the list")
     parser.add_argument("--rexglue", default=os.path.join(REPO, "sdk", "out", "linux-amd64", "rexglue"))
     args = parser.parse_args()
@@ -189,8 +190,8 @@ def main():
         fail("OUT must be outside SOURCE")
     if not args.no_sound and not shutil.which("ffmpeg"):
         fail("ffmpeg is not installed (or use --no-sound)")
-    if not args.no_shaders and not os.access(args.rexglue, os.X_OK):
-        fail(f"{args.rexglue} does not exist: build it (docs/game-files.md), or use --no-shaders")
+    if args.shaders and not os.access(args.rexglue, os.X_OK):
+        fail(f"{args.rexglue} does not exist: build it (docs/game-files.md), or leave out --shaders")
     os.makedirs(out, exist_ok=True)
 
     start = time.time()
@@ -215,7 +216,7 @@ def main():
     if not args.no_sound:
         step("Sound banks")
         convert_sound(game, os.path.join(out, "overrides"))
-    if not args.no_shaders:
+    if args.shaders:
         step("Shaders")
         make_shaders(game, os.path.join(out, "fh2_shaders.nfsp"), os.path.abspath(args.rexglue))
     step(f"Done. Copy {out} into sdmc:/switch/")

@@ -5,8 +5,12 @@ Switch. The other changes are only tested on Linux.
 
 ## 0.1.0
 
-The first release. It is a test version.
+Not released yet. This will be the first release, as a test version.
 
+- The Switch program collects the original shaders from your own game files at the first start. You do not need
+  `fh2_shaders.nfsp` and `fh2_shaders.nfsspv` any more. Tested on the console: it found all 3798 shaders in 2.5 seconds. The
+  menu was broken once, in the very first start, and correct after a restart. The cause is not known.
+  - `prepare_game.py` makes the shader library only with `--shaders`.
 - The Switch version draws with deko3d and not with Vulkan. The renderer is from FH1-nx. The Vulkan form for the Switch and
   the Mesa driver are gone. The program needs new shader files next to it. See [docs/deko3d.md](docs/deko3d.md).
   - `build_switch.sh` needs no Vulkan driver any more. `FH2_SWITCH_NVK_SDK` has no effect.

@@ -20,7 +20,7 @@ namespace fh2::dk {
 std::unique_ptr<rex::ui::GraphicsProvider> CrearProveedor();
 
 // `proveedor`: what CrearProveedor returned. nullptr, with a log line, if the shader files are missing or damaged
-// (deko3d_glsl.bin and fh2_shaders.nfsspv, next to the NRO).
+// (deko3d_glsl.bin next to the NRO, and the library of fh2_dk_library.h).
 std::unique_ptr<nfsmw::nativo::DestinosNativos> CrearDestinos(rex::ui::GraphicsProvider* proveedor,
                                                               rex::memory::Memory* memoria);
 
