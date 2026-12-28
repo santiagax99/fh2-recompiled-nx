@@ -11,28 +11,53 @@ renderer.
 
 - Checked on the console: the open world by day with the sun shadows and all cameras, a race in the evening with its intro,
   and the open world at night.
-- Not checked yet: the screens after a race, the car dealer, the photos of cars and the paint shop.
+- Not checked yet: the screens after a race, the car dealer, the photos of cars, the paint shop and long sessions.
 
 Known problems:
 
-- A race with many cars does not hold 30 fps. See the numbers below.
-- The reflections at the edge of your car still flicker in some places.
-- The cars of the opponents reflect a sky that is too bright, also in the evening.
-- The motion blur also smears the cabin and the mirrors in the cockpit view.
+- The reflections at the edge of your car flickered in some places. A copy to the wrong place caused it, and this branch
+  corrects that. Nobody confirmed on the console yet that the flicker is gone.
+- The cars of the opponents reflect a sky that is too bright, also in the evening. The template turns these reflections off
+  (`fh2_opponent_reflections = false`).
+- The motion blur also smears the cabin and the mirrors in the cockpit view. It is off by default (`fh2_motion_blur`).
+- The log can say that two sound banks are missing (`AMB_Park.fsb`, `AMB_SanGimino.fsb`). The cause is not known.
+- An older build had a music stutter after a world load. Nobody checked it again.
 
-Measured on the console with the CPU at 1020 MHz, the GPU at 460.8 MHz and the memory at 1600 MHz. A script drove the race:
+## Speed
 
-| Place | deko3d | Vulkan |
-|---|---|---|
-| Race, average | 28.6 fps | 28.3 fps |
-| Start spot in the open world | 30 fps | 26.5 fps |
+Measured on the console with the CPU at 1020 MHz, the GPU at 460.8 MHz and the memory at 1600 MHz, in one race with all
+opponents and clear weather:
 
-These runs had no live reflections on the cars. The settings template of this branch turns them on
-(`fh2_mundo_reflexos = 0.5`, `fh2_reflexo_faces = 3`).
+| Part of the race | Frame rate |
+|---|---|
+| Start | 28.3 to 30 fps |
+| Later | 30 fps |
 
-Races that a person drove on 2026-12-27 were slower. In the heavy parts, with about 3100 draws per frame, they ran at 18 to
-23 fps on average. The clocks were the same. These races had live reflections and a resolution of at least 90 %. They used
-test builds with changes that are not in this branch.
+These numbers need all of this:
+
+- a build with a PGO profile of the game code ([switch.md](switch.md) says how to record one)
+- the settings of the template of this branch, with less detail than on the Xbox 360, and also `fh2_audio_estereo = true`,
+  `fh2_audio_mezcla_hz = 32000`, `fh2_nativo_grabador = true` and `switch_read_ends_watch = true`
+- the sound banks as PCM ([game-files.md](game-files.md))
+
+Without them the game is slower, and we did not measure how much. At the start of a race the three CPU cores are at 92 to
+100 %. Rain costs about 2 ms of GPU time per frame.
+
+## Settings menu
+
+Hold L and R and press Minus. The menu changes the weather, the dynamic resolution, the detail and the picture, and it saves
+into `fh2.toml`. The game pauses while the menu is open. A row says so when it needs a restart. Nobody checked the page
+CONTROLS, the rows that need a restart, and the menu during a race. The menu draws its text with the fonts of your own game
+files.
+
+## Weather (experimental)
+
+`fh2_weather` adds the weather of FH1-nx to the game. It is off by default. It changes the look and the sound, not the grip.
+
+- `overcast` and `rain` worked on the console.
+- `storm`, `snow`, `blizzard`, `changing` and `winter` are not finished. Nobody checked them, the wind, the thunder, the roofs
+  or rain in a race.
+- The mirrors show no rain. On a wet road there is a bright patch with a ragged edge under your car.
 
 If you made the shader files with the first commit of this branch (`28f89c1`), make them again from the stage `glsl`. The old
 files draw the background of the menus too small when the dynamic resolution is active.

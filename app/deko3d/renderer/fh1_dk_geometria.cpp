@@ -20,6 +20,7 @@ namespace {
 
 // Blocks in 64-byte steps: fewer, larger free pieces, and every block aligned for vertex and index fetches.
 constexpr uint32_t kPaso = 64;
+constexpr uint32_t kGrande = 256u << 10;  // from here on a block is taken from the end of the store (Reservar)
 
 constexpr uint32_t Redondear(uint32_t v) { return (v + kPaso - 1) & ~(kPaso - 1); }
 
@@ -471,6 +472,8 @@ AlmacenGeometria::Resultado AlmacenGeometria::Consultar(uint64_t clave, const ui
       return {};
     }
     if (!Reservar(bytes_host, e)) {
+      // To the ring for a while: each try hashes the whole range and evicts what the next frames need.
+      e.volatil_hasta = fotograma_ + kFotogramasVolatil;
       return {};
     }
     destino = cpu_ + e.offset;
@@ -521,6 +524,31 @@ void AlmacenGeometria::Usar(Entrada* e, uint64_t trabajo) {
 bool AlmacenGeometria::Reservar(uint32_t bytes, Entrada& e) {
   const uint32_t tam = Redondear(bytes);
   for (int pasada = 0; pasada < 2; ++pasada) {
+    if (max_libre_ >= tam && tam >= kGrande) {
+      // Large ranges from the end, small ones from the start: mixed, the small ones cut the free space into pieces and
+      // a range of megabytes found no room with a third of the store free.
+      for (size_t k = libres_.size(); k-- > 0;) {
+        auto& [inicio, largo] = libres_[k];
+        if (largo < tam) {
+          continue;
+        }
+        const bool era_el_mayor = largo == max_libre_;
+        largo -= tam;
+        e.offset = inicio + largo;
+        e.tam = tam;
+        if (!largo) {
+          libres_.erase(libres_.begin() + std::ptrdiff_t(k));
+        }
+        if (era_el_mayor) {
+          max_libre_ = 0;
+          for (const auto& [off, len] : libres_) {
+            max_libre_ = std::max(max_libre_, len);
+          }
+        }
+        bytes_usados_ += tam;
+        return true;
+      }
+    }
     if (max_libre_ >= tam) {
       uint32_t mayor_visto = 0;
       for (size_t k = 0; k < libres_.size(); ++k) {

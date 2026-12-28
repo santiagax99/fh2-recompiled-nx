@@ -45,6 +45,9 @@ is [danfromtico/mesa-switch](https://github.com/danfromtico/mesa-switch). Two re
      them. After you add a hook, run it with `--deshacer` first and then again without it.
    - `tools/nomes_modulos.py`: the two DLL modules of the game get their own names for the functions that every module
      has, because the NRO links all modules into one program.
+
+   Then it runs eight steps that make the translated code faster. The head of each script says what it does. After an
+   update of this branch, build `rexglue` again and run `tools/codegen.sh` again, because the generator can change too.
 2. Build the NRO:
 
    ```sh

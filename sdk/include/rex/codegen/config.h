@@ -95,6 +95,11 @@ struct RecompilerConfig {
   bool skipMsr = false;
   bool crRegistersAsLocalVariables = false;
   bool nonArgumentRegistersAsLocalVariables = false;
+  /// Functions that keep r0/r2/r11/r12/f0/v32-v63 in ctx: a caller passes them a value there or reads one they leave
+  /// (tools/non_argument_audit.py). Their localizing callers hand those registers over around the call.
+  std::unordered_set<uint32_t> nonArgumentKeep;
+  /// Those of them that take or leave f0 or v32-v63. The others only get the general registers.
+  std::unordered_set<uint32_t> nonArgumentKeepVectors;
   bool nonVolatileRegistersAsLocalVariables = false;
   bool generateExceptionHandlers = false;  ///< Generate SEH exception handler wrappers
 

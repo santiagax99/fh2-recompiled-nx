@@ -5,11 +5,13 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <bit>
 #include <filesystem>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include <rex/cvar.h>
 #include <rex/filesystem.h>
 #include <rex/logging.h>
 #include <rex/ui/graphics_provider.h>
@@ -19,8 +21,15 @@
 #include "fh1_dk_shaders.h"
 #include "fh1_nativo_destinos.h"
 #include "fh1_nativo_shaders.h"
+#include "fh1_shader_library.h"
+#include "fh1_weather_sky.h"
 #include "nfsmw_nativo_shaders.h"
 #include "nfsmw_shader_library.h"
+
+REXCVAR_DEFINE_BOOL(fh2_dk_only_changes, true, "FH2",
+                    "deko3d: a draw works out only the state, textures and constants whose registers changed since the "
+                    "last draw. Off: all of them, on every draw (to compare)")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
 namespace fh1::nativo {
 // renderer/fh1_dk_destinos.cpp
@@ -80,6 +89,7 @@ class DestinosDk final : public n::DestinosNativos {
     c.pa_sc_window_scissor_br = r.pa_sc_window_scissor_br;
     c.pa_su_sc_mode_cntl = r.pa_su_sc_mode_cntl;
     c.pa_su_vtx_cntl = r.pa_su_vtx_cntl;
+    c.x_cara = r.x_cara;
     std::copy(std::begin(r.fetch_vertices), std::end(r.fetch_vertices), c.fetch_vertices);
     return dk_->Copiar(c);
   }
@@ -113,6 +123,17 @@ class DestinosDk final : public n::DestinosNativos {
     q.generacion_fetch = p.generacion_fetch;
     q.generacion_encuadre = p.generacion_encuadre;
     q.vegetacion_juego = p.vegetacion_juego;
+    if (p.sucios && solo_cambios_) {
+      q.constantes_sucias = p.sucios->constantes.data();
+      q.fetch_sucias_mask = &p.sucios->fetch;
+      q.estado_sucio_mask = &p.sucios->estado;
+      q.generacion_bucles = p.sucios->bucles;
+      q.generacion_booleanos = p.sucios->booleanos;
+    }
+    if (fh1::rain::g_shared.wanted.load(std::memory_order_relaxed) && vs && ps &&
+        fh1::rain::IsSky(ps->shader->huella, vs->shader->huella)) [[unlikely]] {
+      return DibujarCielo(q);
+    }
     return dk_->Dibujar(q);
   }
 
@@ -233,6 +254,61 @@ class DestinosDk final : public n::DestinosNativos {
     return casilla.second;
   }
 
+  // fh2_weather: a draw of the sky with an overcast sky's constants (renderer/fh1_weather_sky.h). The registers are the
+  // front end's mirror: they are put back after the draw. Its own generations make the renderer read them again, and
+  // the next draw's (the game's) as well.
+  bool DibujarCielo(f::PeticionDibujo& q) {
+    namespace rain = fh1::rain;
+    const rain::Shared& tiempo = rain::g_shared;
+    rain::Sky cielo;
+    cielo.cloud = tiempo.cloud.load(std::memory_order_relaxed);
+    if (cielo.cloud <= 0.0f) {
+      return dk_->Dibujar(q);
+    }
+    for (uint32_t c = 0; c < 3; ++c) {
+      cielo.air[c] = tiempo.air[c].load(std::memory_order_relaxed);
+    }
+    cielo.storm = tiempo.storm.load(std::memory_order_relaxed);
+    cielo.snow = tiempo.snow.load(std::memory_order_relaxed);
+    cielo.flash = tiempo.flash.load(std::memory_order_relaxed);
+    constexpr uint32_t kVs = 0x4000, kPs = 0x4400;
+    uint32_t* const r = const_cast<uint32_t*>(q.registros);
+    deshacer_.clear();
+    const auto leer = [r](uint32_t base) {
+      return [r, base](uint32_t registro, uint32_t c) { return std::bit_cast<float>(r[base + registro * 4 + c]); };
+    };
+    const auto escribir = [this, r](uint32_t base) {
+      return [this, r, base](uint32_t registro, uint32_t c, float valor) {
+        const uint32_t indice = base + registro * 4 + c;
+        deshacer_.emplace_back(indice, r[indice]);
+        r[indice] = std::bit_cast<uint32_t>(valor);
+      };
+    };
+    rain::OvercastSky(q.ps->shader->huella, cielo, leer(kPs), escribir(kPs));
+    rain::OvercastSkyVs(q.vs->shader->huella, cielo, leer(kVs), escribir(kVs));
+    if (static bool anotado = false; !anotado) {
+      anotado = true;
+      REXLOG_INFO("[weather] first overcast sky draw: PS {:016X} VS {:016X}, {} constants", q.ps->shader->huella,
+                  q.vs->shader->huella, deshacer_.size());
+    }
+    q.generacion_constantes_vs = q.generacion_constantes_ps = (uint64_t(1) << 63) | ++generacion_cielo_;
+    const auto marcar = [&] {
+      for (const auto& [indice, valor] : deshacer_) {
+        if (q.constantes_sucias) {
+          const uint32_t registro = (indice - kVs) / 4;
+          q.constantes_sucias[registro >> 6] |= uint64_t(1) << (registro & 63);
+        }
+      }
+    };
+    marcar();
+    const bool dibujado = dk_->Dibujar(q);
+    for (auto it = deshacer_.rbegin(); it != deshacer_.rend(); ++it) {
+      r[it->first] = it->second;
+    }
+    marcar();
+    return dibujado;
+  }
+
   // Both renderers drop their record of uploaded vertices when the game waits for the GPU. The front end counts
   // those waits in its own counter.
   void PasarSincronizaciones() {
@@ -250,6 +326,9 @@ class DestinosDk final : public n::DestinosNativos {
   std::vector<std::pair<bool, const f::EntradaShader*>> entradas_;  // by EntradaShader::numero: looked up, result
   Ultimo vs_, ps_;
   uint32_t sincronizaciones_ = 0;
+  std::vector<std::pair<uint32_t, uint32_t>> deshacer_;  // DibujarCielo: register, the game's value
+  uint64_t generacion_cielo_ = 0;
+  const bool solo_cambios_ = REXCVAR_GET(fh2_dk_only_changes);
 };
 
 }  // namespace

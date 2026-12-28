@@ -39,6 +39,13 @@ A package that bundles FH1-nx with the game's files (for example an NSP with `ga
 or supported by the FH1-nx authors: distributing the game's files infringes Microsoft's copyright, and such a package
 usually also breaks this license (see [docs/takedowns.md](docs/takedowns.md)).
 
+## Settings menu
+
+`../src/menu/ui/hostui/` holds the host-drawn UI of Pinyon Shift (`src/ui/hostui/`, commit
+`f1d085c3fc6bc9138dd24f4e93746557cb33de70`), BSD 3-Clause, Copyright (c) 2026, Pinyon Shift contributors. The licence
+text is in `../src/menu/ui/hostui/LICENSE`. `host_ui.{h,cpp}` are cut down and modified for FH2; the other files are
+unchanged. `../src/menu/fh2_menu*` follows FH1-nx's `app/src/fh1_menu*` (GPL-3.0, this file), modified for FH2.
+
 ## SMAA
 
 `thirdparty/smaa/` holds SMAA (Subpixel Morphological Antialiasing: Jimenez, Echevarria, Masia, Navarro and Gutierrez), MIT

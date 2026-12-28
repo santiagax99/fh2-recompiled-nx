@@ -78,14 +78,29 @@ void StoreGuestU32(uint8_t* base, uint32_t address, uint32_t value) {
   __builtin_memcpy(base + address, &value, sizeof(value));
 }
 
-// Steps the main loop has started and frames the render thread has swapped.
+// Return addresses of the render thread's calls that take a finished step (sub_82616D90): to draw it, or to throw it
+// away because a newer one waits behind it.
+constexpr uint32_t kDrawnStepReturn = 0x82617438;
+constexpr uint32_t kSkippedStepReturn = 0x826174BC;
+// The queue of finished steps: the number the next one gets (sub_82D93F28 adds one when a step is finished), and the one
+// at the head (its number at +8).
+constexpr uint32_t kQueueNext = 120;
+constexpr uint32_t kQueueHead = 56;
+
+// How far the simulation is ahead goes by the game's own step numbers. A count of steps and swaps is one off for good
+// after a skipped step: each step then starts only when the render thread already waits for it, and the simulation
+// and the draw calls run one after the other.
+std::atomic<uint32_t> g_queue{0};        // guest address, 0 until the render thread takes its first step
+std::atomic<uint32_t> g_step_started{0};  // number of the newest step started
+std::atomic<uint32_t> g_step_taken{0};    // number of the last step the render thread took
+std::atomic<uint32_t> g_step_swapped{0};  // number of the step in the last frame swapped
+// Main loop wake-ups and steps thrown away, for the log.
 std::atomic<uint64_t> g_steps{0};
-std::atomic<uint64_t> g_swaps{0};
+std::atomic<uint32_t> g_skips{0};
 // A raise of the step event is held (the vblank sets it, the swap or a later vblank clears it).
 std::atomic<bool> g_held{false};
-// Steps minus swaps when they last lined up (vblank and swap threads, under g_gate_mutex).
+// The vblank and swap threads decide on a held raise one at a time.
 std::mutex g_gate_mutex;
-int64_t g_gate_base = 0;
 // Guest memory, for the swap's raise (seen by the vblank hook first).
 std::atomic<uint8_t*> g_base{nullptr};
 
@@ -93,9 +108,9 @@ std::atomic<uint8_t*> g_base{nullptr};
 std::atomic<uint32_t> g_raises{0}, g_holds{0}, g_swap_raises{0}, g_timeouts{0};
 std::atomic<uint64_t> g_held_us{0};
 
-int64_t StepLead() {
-  return int64_t(g_steps.load(std::memory_order_acquire)) - int64_t(g_swaps.load(std::memory_order_acquire)) -
-         g_gate_base;
+// Steps started and not on the screen yet.
+int32_t StepLead() {
+  return int32_t(g_step_started.load(std::memory_order_acquire) - g_step_swapped.load(std::memory_order_acquire));
 }
 
 // The step event raised as sub_8248BA70 does: restart the vblank count and set the event.
@@ -127,13 +142,7 @@ bool HoldStep() {
   bool hold = false;
   {
     std::lock_guard lock(g_gate_mutex);
-    int64_t lead = StepLead();
-    if (lead < 0) {
-      // Frames swapped without a step (loading, paused, the main loop not waiting on the event): level again.
-      g_gate_base += lead;
-      lead = 0;
-    }
-    if (lead >= 2) {
+    if (StepLead() >= 2) {
       if (held_since == Clock::time_point{}) {
         held_since = now;
         g_holds.fetch_add(1, std::memory_order_relaxed);
@@ -142,8 +151,7 @@ bool HoldStep() {
       if (std::chrono::duration<double, std::milli>(now - held_since).count() < max_hold) {
         hold = true;
       } else {
-        // The render thread is not taking steps: run this one and count from the usual one step ahead.
-        g_gate_base += lead - 1;
+        // The render thread is not taking steps: run this one.
         g_timeouts.fetch_add(1, std::memory_order_relaxed);
       }
     }
@@ -160,7 +168,7 @@ bool HoldStep() {
 
 // Render thread, every VdSwap: steps per frame for the log, and the held raise.
 void NoteSwap() {
-  g_swaps.fetch_add(1, std::memory_order_release);
+  g_step_swapped.store(g_step_taken.load(std::memory_order_relaxed), std::memory_order_release);
   bool raise = false;
   if (REXCVAR_GET(fh2_ritmo_passos)) {
     std::lock_guard lock(g_gate_mutex);
@@ -177,7 +185,12 @@ void NoteSwap() {
   }
 
   static uint64_t last_steps = 0;
-  static uint32_t frames[4] = {};
+  static uint32_t frames[4] = {}, ready = 0;
+  const uint8_t* const base = g_base.load(std::memory_order_acquire);
+  const uint32_t queue = g_queue.load(std::memory_order_acquire);
+  if (base && queue && LoadGuestU32(base, queue + kQueueNext) > g_step_taken.load(std::memory_order_relaxed) + 1) {
+    ++ready;  // the next step is finished: the render thread goes on without a wait
+  }
   static Clock::time_point report = Clock::now();
   const uint64_t steps = g_steps.load(std::memory_order_acquire);
   ++frames[std::min<uint64_t>(steps - last_steps, 3)];
@@ -187,10 +200,12 @@ void NoteSwap() {
     const uint32_t total = frames[0] + frames[1] + frames[2] + frames[3];
     REXLOG_INFO(
         "[passos] gate={} frames={} 0={} 1={} ({:.1f} %) 2={} 3+={} | raises={} holds={} swap_raises={} "
-        "timeouts={} held={:.1f} ms",
+        "timeouts={} held={:.1f} ms | steps thrown away={} next step ready={}",
         REXCVAR_GET(fh2_ritmo_passos) ? "on" : "off", total, frames[0], frames[1],
         total ? 100.0 * frames[1] / total : 0.0, frames[2], frames[3], g_raises.exchange(0), g_holds.exchange(0),
-        g_swap_raises.exchange(0), g_timeouts.exchange(0), g_held_us.exchange(0) / 1000.0);
+        g_swap_raises.exchange(0), g_timeouts.exchange(0), g_held_us.exchange(0) / 1000.0,
+        g_skips.exchange(0), ready);
+    ready = 0;
     report = now;
     std::fill(std::begin(frames), std::end(frames), 0);
   }
@@ -234,11 +249,31 @@ REX_HOOK_RAW(sub_8248BA70) {
   StoreGuestU32(base, kStepVblankCount, 0);
 }
 
+// Called before sub_8245F7F0 (fh1/fh1_d3d_registros_nativo.cpp) runs the draw list of the step at the head of a queue.
+void Fh2StepTaken(const uint8_t* base, uint32_t return_address, uint32_t queue) {
+  if (return_address != kDrawnStepReturn && return_address != kSkippedStepReturn) {
+    return;
+  }
+  const uint32_t head = LoadGuestU32(base, queue + kQueueHead);
+  if (!head) {
+    return;
+  }
+  g_step_taken.store(LoadGuestU32(base, head + 8), std::memory_order_relaxed);
+  g_queue.store(queue, std::memory_order_release);
+  if (return_address == kSkippedStepReturn) {
+    g_skips.fetch_add(1, std::memory_order_relaxed);
+  }
+}
+
 // The wait for the step event in the main loop: one return, one step started.
 REX_HOOK_RAW(sub_82475730) {
   const bool step_wait = static_cast<uint32_t>(ctx.lr) == kMainLoopWaitReturn;
+  const uint32_t queue = step_wait ? g_queue.load(std::memory_order_acquire) : 0;
   __imp__sub_82475730(ctx, base);
   if (step_wait) {
+    if (queue) {
+      g_step_started.store(LoadGuestU32(base, queue + kQueueNext), std::memory_order_release);
+    }
     g_steps.fetch_add(1, std::memory_order_release);
   }
 }

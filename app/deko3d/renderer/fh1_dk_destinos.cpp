@@ -323,7 +323,7 @@ REXCVAR_DEFINE_BOOL(fh1_dk_perfil_variantes, true, "FH1",
                     "deko3d: en el fotograma medido, los dibujos a pantalla completa con texturas que se pueden repetir "
                     "se dibujan ademas con el sampler 0, con texturas vacias de 1x1 y escribiendo solo el destino 0, "
                     "antes de su copia real: que parte de su coste es el muestreo, la lectura o la salida");
-REXCVAR_DEFINE_INT32(fh1_dk_geometria_mb, 64, "FH1",
+REXCVAR_DEFINE_INT32(fh1_dk_geometria_mb, 128, "FH1",  // FH2: 64 in FH1-nx; a race has 45 MB in view at once
                      "deko3d: MB para los vertices e indices que se repiten entre fotogramas (fh1_dk_geometria.h): "
                      "un rango visto dos veces con el mismo contenido (XXH3) se queda y los dibujos siguientes lo usan "
                      "sin copiarlo ni convertirlo. 0 = apagado, todo al anillo como antes")
@@ -3735,13 +3735,17 @@ bool RenderDk::Copiar(const RegistrosCopia& reg) {
       const uint32_t log2_texel = Log2Texel(fmt_destino);
       // FH2 resolves its scene in strips (0-256, 256-512, 512-720) into one texture whose address is RB_COPY_DEST_BASE.
       // A rectangle that fits the destination goes into that texture at (x0, y0). Any other one is a texture of its own.
-      const bool cabe = uint32_t(x1) <= pitch_destino && uint32_t(y1) <= alto_destino;
-      const uint32_t base_x = cabe ? 0 : uint32_t(x0) & ~uint32_t(31);
-      const uint32_t base_y = cabe ? 0 : uint32_t(y0) & ~uint32_t(31);
+      // The joined reflection levels stand side by side in the source only (x_cara). Added to the destination, the shift
+      // put them over other faces' levels, and the car's paint flickered.
+      const int32_t x_cara = int32_t(reg.x_cara);
+      const uint32_t destino_x = uint32_t(std::max(x0 - x_cara, 0)), destino_y = uint32_t(y0);
+      const bool cabe = uint32_t(x1 - x_cara) <= pitch_destino && uint32_t(y1) <= alto_destino;
+      const uint32_t base_x = cabe ? 0 : destino_x & ~uint32_t(31);
+      const uint32_t base_y = cabe ? 0 : destino_y & ~uint32_t(31);
       const uint32_t base = reg.rb_copy_dest_base + uint32_t(DesplazamientoMosaico2D(int32_t(base_x), int32_t(base_y),
                                                                                      pitch_destino, log2_texel));
-      dx = uint32_t(x0) - base_x;
-      dy = uint32_t(y0) - base_y;
+      dx = destino_x - base_x;
+      dy = destino_y - base_y;
       base_resuelta = base & 0x1FFFFFFF;
       // The copy destination gives the texture's pitch (a multiple of 32 texels) and its real height, not its width.
       // A resolve from the left edge that is narrower than the pitch by less than 32 texels is the whole texture and
@@ -3786,8 +3790,8 @@ bool RenderDk::Copiar(const RegistrosCopia& reg) {
           base_textura = base_resuelta = direccion_entera;
           alto_destino = entera->imagen.alto;
           escala_entera = entera->imagen.escala;
-          dx = pieza_x + uint32_t(x0);
-          dy = pieza_y + uint32_t(y0);
+          dx = pieza_x + destino_x;
+          dy = pieza_y + destino_y;
           ++piezas_resueltas_;
         }
       }

@@ -22,6 +22,11 @@
 #include "fh2_switch_relojes.h"
 #endif
 
+#if defined(FH2_DEKO3D)
+#include "menu/fh2_menu.h"
+#include "menu/fh2_menu_toml.h"
+#endif
+
 #if REX_PLATFORM_ANDROID
 // android/app/src/main/cpp/android_rendimiento.cpp: keeps the game threads off the slow cores.
 extern "C" void fh2_android_nucleos_grandes_aplicar();
@@ -88,12 +93,22 @@ class Fh2App : public rex::ReXApp {
       const auto* graphics = rt ? rt->graphics_system() : nullptr;
       return graphics ? graphics->presenter() : nullptr;
     });
+#if defined(FH2_DEKO3D)
+    // The settings menu (L + R + Minus).
+    if (window() && immediate_drawer()) {
+      menu_ = std::make_unique<fh2::menu::Menu>(*runtime(), *window(), *immediate_drawer(), game_data_root(),
+                                                menu_config_path_);
+    }
+#endif
   }
   // void OnCreateDialogs(rex::ui::ImGuiDrawer* drawer) override {}
   // std::unique_ptr<rex::ui::ImGuiDialog> CreateAchievementsOverlay() override;
   // std::unique_ptr<rex::ui::AchievementNotificationDialog>
   // CreateAchievementNotificationDialog() override;
   void OnShutdown() override {
+#if defined(FH2_DEKO3D)
+    menu_.reset();
+#endif
     fh2::captura::Parar();
 #if REX_PLATFORM_SWITCH
     fh2::relojes::Parar();
@@ -105,6 +120,10 @@ class Fh2App : public rex::ReXApp {
   // the toml cannot set it.
   void OnConfigurePaths(rex::PathConfig& paths) override {
     std::error_code ec;
+#if defined(FH2_DEKO3D)
+    menu_config_path_ = paths.config_path;  // the settings menu saves into the file loaded next
+    fh2::menu::RecoverToml(paths.config_path);
+#endif
     // Replacement game files (game_data_overrides): sdmc:/switch/fh2/overrides/<path in the game>, for example
     // media/tracks/Anthem/TrackSettings.xml with lighter detail settings; the game folder stays as extracted.
     const auto substituicoes = rex::filesystem::GetExecutableFolder() / "overrides";
@@ -119,5 +138,10 @@ class Fh2App : public rex::ReXApp {
       paths.game_data_root = game_root;
     }
   }
+#endif
+#if defined(FH2_DEKO3D)
+ private:
+  std::filesystem::path menu_config_path_;
+  std::unique_ptr<fh2::menu::Menu> menu_;
 #endif
 };

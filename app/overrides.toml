@@ -30,7 +30,7 @@ longjmp_address = 0x82C050C0
 #                          were ~5 % of every game thread on the Moto G9 Play (app/out/perfil_20261022_114345)
 # Our hooks read none of their caller's registers but lr (skip_lr stays off). Pieces of a function that read a
 # register their parent set (tools/lee_antes.py) are marked with share_registers in [functions].
-# non_argument_as_local stays off: it would make r12 local, and __savevmx_N takes r12 as its base.
+# non_argument_as_local is in overrides_scratch_registers.toml, with the functions that need those registers in ctx.
 # setjmp/longjmp (the image decoders' error paths) restore ctx but not the locals.
 cr_as_local = true
 xer_as_local = true

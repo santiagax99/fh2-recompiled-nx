@@ -10,6 +10,7 @@
  */
 
 #include <algorithm>
+#include <atomic>
 #include <limits>
 #include <mutex>
 
@@ -35,12 +36,41 @@ uint64_t guest_system_time_base_ = Clock::QueryHostSystemTime();
 // Computed by RecomputeGuestTickScalar.
 std::pair<uint64_t, uint64_t> guest_tick_ratio_ = std::make_pair(1, 1);
 
-// Native guest ticks.
-uint64_t last_guest_tick_count_ = 0;
-// Last sampled host tick count.
-uint64_t last_host_tick_count_ = Clock::QueryHostTickCount();
-// Mutex to ensure last_host_tick_count_ and last_guest_tick_count_ are in sync
+// Serializes changes of the ratio. Readers of the clock never take it.
 std::mutex tick_mutex_;
+
+// The guest clock as a base and a ratio, behind a sequence lock (from FH1-nx's SDK): the game reads its clock tens of
+// thousands of times a second from every thread, and only a change of the ratio writes here. Atomic relaxed fields
+// compile to plain loads.
+struct alignas(64) GuestClockEpoch {
+  std::atomic<uint64_t> seq{0};  // even: stable, odd: a write is in progress
+  std::atomic<uint64_t> host_base{Clock::QueryHostTickCount()};
+  std::atomic<uint64_t> guest_base{0};
+  std::atomic<uint64_t> ratio_num{1};
+  std::atomic<uint64_t> ratio_den{1};
+};
+GuestClockEpoch guest_clock_epoch_;
+
+// The caller holds tick_mutex_.
+void PublishGuestClockEpochLocked(uint64_t num, uint64_t den) {
+  GuestClockEpoch& e = guest_clock_epoch_;
+  constexpr auto relaxed = std::memory_order_relaxed;
+  const uint64_t s = e.seq.load(relaxed);
+  // The odd value goes out before the host clock is read: a reader that finishes on the old epoch sampled an earlier
+  // time, so the guest clock never goes back.
+  e.seq.store(s + 1, relaxed);
+  std::atomic_thread_fence(std::memory_order_seq_cst);
+
+  const uint64_t now = Clock::QueryHostTickCount();
+  const uint64_t old_host = e.host_base.load(relaxed);
+  const uint64_t delta = now > old_host ? now - old_host : 0;
+  e.guest_base.store(e.guest_base.load(relaxed) + delta * e.ratio_num.load(relaxed) / e.ratio_den.load(relaxed),
+                     relaxed);
+  e.host_base.store(now, relaxed);
+  e.ratio_num.store(num, relaxed);
+  e.ratio_den.store(den, relaxed);
+  e.seq.store(s + 2, std::memory_order_release);
+}
 
 void RecomputeGuestTickScalar() {
   // Create a rational number with numerator (first) and denominator (second)
@@ -59,32 +89,32 @@ void RecomputeGuestTickScalar() {
 
   std::lock_guard<std::mutex> lock(tick_mutex_);
   guest_tick_ratio_ = frac;
+  PublishGuestClockEpochLocked(frac.first, frac.second);
 }
 
-// Update the guest timer for all threads.
-// Return a copy of the value so locking is reduced.
+// The guest clock now. Takes no lock.
 uint64_t UpdateGuestClock() {
-  uint64_t host_tick_count = Clock::QueryHostTickCount();
-
   if (REXCVAR_GET(clock_no_scaling)) {
     // Nothing to update, calculate on the fly
-    return host_tick_count * guest_tick_ratio_.first / guest_tick_ratio_.second;
+    return Clock::QueryHostTickCount() * guest_tick_ratio_.first / guest_tick_ratio_.second;
   }
 
-  std::unique_lock<std::mutex> lock(tick_mutex_, std::defer_lock);
-  if (lock.try_lock()) {
-    // Translate host tick count to guest tick count.
-    uint64_t host_tick_delta =
-        host_tick_count > last_host_tick_count_ ? host_tick_count - last_host_tick_count_ : 0;
-    last_host_tick_count_ = host_tick_count;
-    uint64_t guest_tick_delta =
-        host_tick_delta * guest_tick_ratio_.first / guest_tick_ratio_.second;
-    last_guest_tick_count_ += guest_tick_delta;
-    return last_guest_tick_count_;
-  } else {
-    // Wait until another thread has finished updating the clock.
-    lock.lock();
-    return last_guest_tick_count_;
+  const GuestClockEpoch& e = guest_clock_epoch_;
+  constexpr auto relaxed = std::memory_order_relaxed;
+  for (;;) {
+    const uint64_t s = e.seq.load(std::memory_order_acquire);
+    if (s & 1) {
+      continue;
+    }
+    const uint64_t host_base = e.host_base.load(relaxed);
+    const uint64_t guest_base = e.guest_base.load(relaxed);
+    const uint64_t num = e.ratio_num.load(relaxed);
+    const uint64_t den = e.ratio_den.load(relaxed);
+    const uint64_t now = Clock::QueryHostTickCount();
+    std::atomic_thread_fence(std::memory_order_acquire);
+    if (e.seq.load(relaxed) == s) {
+      return guest_base + (now > host_base ? now - host_base : 0) * num / den;
+    }
   }
 }
 

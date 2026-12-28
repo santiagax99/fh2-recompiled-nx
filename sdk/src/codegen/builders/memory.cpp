@@ -624,22 +624,16 @@ bool build_stvewx(BuilderContext& ctx) {
 }
 
 bool build_stvlx(BuilderContext& ctx) {
-  // TODO(tomc): vectorize
-  // NOTE: accounting for the full vector reversal here
   emitVectorEA(ctx);
-
-  ctx.println("\tfor (size_t i = 0; i < (16 - ({} & 0xF)); i++)", ctx.ea());
-  ctx.println("\t\tREX_STORE_U8({} + i, {}.u8[15 - i]);", ctx.ea(), ctx.v(ctx.insn.operands[0]));
+  ctx.println("\trex::ppc::StoreVectorLeft(REX_RAW_ADDR({0}), {0}, {1}.u8);", ctx.ea(),
+              ctx.v(ctx.insn.operands[0]));
   return true;
 }
 
 bool build_stvrx(BuilderContext& ctx) {
-  // TODO(tomc): vectorize
-  // NOTE: accounting for the full vector reversal here
   emitVectorEA(ctx);
-
-  ctx.println("\tfor (size_t i = 0; i < ({} & 0xF); i++)", ctx.ea());
-  ctx.println("\t\tREX_STORE_U8({} - i - 1, {}.u8[i]);", ctx.ea(), ctx.v(ctx.insn.operands[0]));
+  ctx.println("\trex::ppc::StoreVectorRight(REX_RAW_ADDR({0} & ~0xF), {0}, {1}.u8);", ctx.ea(),
+              ctx.v(ctx.insn.operands[0]));
   return true;
 }
 

@@ -44,6 +44,9 @@ struct RegistrosCopia {
   uint32_t pa_sc_window_scissor_br = 0;
   uint32_t pa_su_sc_mode_cntl = 0;
   uint32_t pa_su_vtx_cntl = 0;
+  // Our own shift of the source, not the game's: the column of the face in the joined reflection levels of FH2's front
+  // end. The destination does not move with it.
+  uint32_t x_cara = 0;
   // FH1-nx: the replay draws predicated tiling untiled (PeticionDibujo::alto_destilado): the targets hold the whole
   // screen, and a resolve's rectangle (in screen rows) is used as it is, with no window offset or window scissor
   // (the tile registers then belong to whichever tile's packets ran last). 0: tiled as the Xenos.

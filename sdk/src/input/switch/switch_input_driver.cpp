@@ -40,6 +40,8 @@ namespace rex::input::nx {
 
 namespace {
 
+std::atomic<bool> g_host_menu_open{false};
+
 constexpr int16_t kThumbThreshold = 0x4E00;
 constexpr uint8_t kTriggerThreshold = 0x1F;
 constexpr uint32_t kRepeatDelayMs = 400;
@@ -182,6 +184,10 @@ uint64_t AnalogToKeyfield(const X_INPUT_GAMEPAD& gamepad) {
 
 }  // namespace
 
+void SetHostMenuOpen(bool open) {
+  g_host_menu_open.store(open, std::memory_order_relaxed);
+}
+
 struct SwitchInputDriver::Slot {
   HidNpadIdType npad_id = HidNpadIdType_No1;
   PadState pad{};
@@ -197,6 +203,8 @@ struct SwitchInputDriver::Slot {
    * See DispatchMenuShortcuts.
    */
   uint64_t menu_shortcuts = 0;
+  // L + R + Minus was held: the game does not see those three until all are released.
+  bool menu_chord_held = false;
 
   // Keystroke synthesis, per pad rather than per guest user.
   uint64_t key_buttons = 0;
@@ -309,6 +317,18 @@ void SwitchInputDriver::Poll(size_t index) {
       buttons |= mapping.xinput;
     }
   }
+  constexpr uint64_t kMenuChord = HidNpadButton_L | HidNpadButton_R | HidNpadButton_Minus;
+  if ((held & kMenuChord) == kMenuChord) {
+    slot.menu_chord_held = true;
+  } else if (!(held & kMenuChord)) {
+    slot.menu_chord_held = false;
+  }
+  if (slot.menu_chord_held) {
+    buttons &= ~(X_INPUT_GAMEPAD_LEFT_SHOULDER | X_INPUT_GAMEPAD_RIGHT_SHOULDER | X_INPUT_GAMEPAD_BACK);
+  } else if (held & HidNpadButton_L) {
+    // L first starts a shortcut: its R must not also act in the game (in FH2 it changes the camera).
+    buttons &= ~X_INPUT_GAMEPAD_RIGHT_SHOULDER;
+  }
   gamepad.buttons = buttons;
   // ZL and ZR are digital.
   gamepad.left_trigger = (held & HidNpadButton_ZL) ? 0xFF : 0;
@@ -355,6 +375,7 @@ extern "C" void RexSwitchPerfToggleAb(void);
  *   L + R + Right -> settings
  *   L + R + Down  -> log console
  *   L + R + Left  -> achievements
+ *   L + R + Minus -> the app's settings menu (bind_game_menu, F6)
  *   L + R + ZL    -> GPU A/B test lap (for measuring, not for playing)
  *   L + R + right stick -> moves the debug overlay if it is open
  *                          (its position is saved; see Poll and debug_overlay.cpp)
@@ -373,6 +394,7 @@ void SwitchInputDriver::DispatchMenuShortcuts(Slot& slot, uint64_t held) {
       {HidNpadButton_Right, rex::ui::VirtualKey::kF4},
       {HidNpadButton_Down, rex::ui::VirtualKey::kOem3},
       {HidNpadButton_Left, rex::ui::VirtualKey::kF7},
+      {HidNpadButton_Minus, rex::ui::VirtualKey::kF6},
   };
 
   const bool modificador = (held & kModificador) == kModificador;
@@ -470,7 +492,7 @@ X_RESULT SwitchInputDriver::GetDeviceState(DeviceId id, X_INPUT_STATE* out_state
   // Make sure packet_number is only incremented by 1, even if there have been
   // multiple updates between GetState calls. Also track `is_active` to
   // increment the packet number if it changed.
-  const bool is_active = this->is_active();
+  const bool is_active = this->is_active() && !g_host_menu_open.load(std::memory_order_relaxed);
   if (is_active != slot->is_active || (is_active && slot->state_changed)) {
     slot->state.packet_number = uint32_t(slot->state.packet_number) + 1;
     slot->is_active = is_active;
@@ -602,7 +624,7 @@ X_RESULT SwitchInputDriver::GetDeviceKeystroke(DeviceId id, uint32_t flags,
   // If input is not active (e.g. due to a dialog overlay), force buttons to
   // "unpressed". The algorithm will automatically send UP events when
   // 'is_active()' goes low and DOWN events when it goes high again.
-  const bool is_active = this->is_active();
+  const bool is_active = this->is_active() && !g_host_menu_open.load(std::memory_order_relaxed);
   const uint64_t curr_butts =
       is_active ? (static_cast<uint64_t>(static_cast<uint16_t>(slot->state.gamepad.buttons)) |
                    AnalogToKeyfield(slot->state.gamepad))

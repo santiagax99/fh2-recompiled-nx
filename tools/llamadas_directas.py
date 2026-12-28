@@ -13,7 +13,10 @@
 # It does not touch nfsmw_init.cpp or nfsmw_register.cpp: the dispatch table for indirect calls still
 # points to sub_X and sees the hooks. It has to be run again after every codegen.
 #
-# Usage: py tools/llamadas_directas.py [--deshacer] [--gen <generated folder>] [--enganchadas <list>]
+# app/src/fh2_censo.cpp is left out: its 612 hooks only count calls, and the builds go without it. For a build with
+# FH2_CENSO=ON pass --con-censo, or it counts only the indirect calls.
+#
+# Usage: py tools/llamadas_directas.py [--deshacer] [--gen <generated folder>] [--enganchadas <list>] [--con-censo]
 #   --gen and --enganchadas: for the tree of another edition (tools/editions/crear_arbol.py), with the
 #   list of hooked addresses of the Spanish edition already translated.
 import os
@@ -38,7 +41,8 @@ def enganchadas():
             rutas = [raiz]
         else:
             rutas = [os.path.join(d, f) for d, _, fs in os.walk(raiz) for f in fs
-                     if not f.endswith(('.a', '.obj', '.o', '.png', '.jpg', '.bin'))]
+                     if not f.endswith(('.a', '.obj', '.o', '.png', '.jpg', '.bin'))
+                     and (f != 'fh2_censo.cpp' or '--con-censo' in sys.argv)]
         for ruta in rutas:
             try:
                 texto = open(ruta, encoding='utf-8', errors='ignore').read()

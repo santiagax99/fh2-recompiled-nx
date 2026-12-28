@@ -35,6 +35,7 @@
 #include "nfsmw_nativo_destinos.h"
 #include "nfsmw_nativo_ganchos.h"
 #include "nfsmw_nativo_shaders.h"
+#include "nfsmw_shader_library.h"  // Shader::huella (the velocity pass)
 
 #include <rex/cvar.h>
 #include <rex/filesystem.h>
@@ -442,7 +443,7 @@ REXCVAR_DEFINE_BOOL(fh2_nativo_lecturas_diferidas, true, "FH2",
 // that took 42 ms lasted 50 ms, three vblanks of 60 Hz: 8 ms of every frame lost on the Switch. The wait only keeps the
 // Xbox 360's GPU from drawing over the picture on screen; here the presenter shows a copy, at the screen's own vsync.
 REXCVAR_DEFINE_BOOL(fh2_nativo_no_esperar_vblank, true, "FH2",
-                    "Native renderer: a frame that took longer than 34 ms does not wait for the next emulated vblank");
+                    "Native renderer: a frame does not wait for the emulated vblank, only for 30 frames a second");
 // The reflection cube's mip chain: after drawing the six 256x256 faces the game halves each face eight times (128 down
 // to 1) with one draw and one resolve per level, face after face, all in the same small EDRAM target: 48 render passes
 // of one draw each, about half the GPU frame on tilers. Each level only samples the same face's previous level (2D
@@ -455,6 +456,15 @@ REXCVAR_DEFINE_BOOL(fh2_nativo_mips_reflejo_juntos, true, "FH2",
                     "Native renderer: draw the reflection cube's mip levels with the six faces in one pass per level "
                     "(48 passes -> 8); the image does not change")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_BOOL(fh2_nativo_paquetes_rapidos, true, "FH2",
+                    "Native renderer: the commonest packets of an indirect buffer (padding, constants, state, bin masks) "
+                    "go through a short loop. Same registers. false = every packet through the general path")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_BOOL(fh2_motion_blur, false, "FH2",
+                    "Native renderer: the game's motion blur. In the cockpit it also smears the cabin and the mirrors");
+REXCVAR_DEFINE_BOOL(fh2_opponent_reflections, true, "FH2",
+                    "Native renderer: reflections on the paint and the glass of the other cars. The player's car keeps "
+                    "its own either way");
 #endif
 
 // The 30 FPS guard lives in nfsmw_recorte_sombras.cpp, which owns the switch.
@@ -622,6 +632,8 @@ inline bool CopiarConCambio(uint32_t* destino, const uint8_t* origen, uint32_t n
 #if defined(__aarch64__)
   uint32x4_t diferencia = vdupq_n_u32(0);
   for (; i + 4 <= n; i += 4) {
+    // Two lines ahead: the game's Direct3D wrote the source on another core (fh1-nx: this load was the largest stall).
+    __builtin_prefetch(origen + size_t(i) * 4 + 128);
     const uint32x4_t nuevo = vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(origen + size_t(i) * 4)));
     diferencia = vorrq_u32(diferencia, veorq_u32(nuevo, vld1q_u32(destino + i)));
     vst1q_u32(destino + i, nuevo);
@@ -713,8 +725,10 @@ constexpr uint16_t kExtensionMaxima = 2048 >> 3;  // xenos::kTexture2DCubeMaxWid
 constexpr int kMaxProfundidadIndirecta = 4;
 constexpr auto kEsperaRegMemMax = std::chrono::milliseconds(200);
 #if defined(FH2_RECOMP)
-// Two vblanks and a bit: a frame that keeps up with 30 fps still ends on the vblank (fh2_nativo_no_esperar_vblank).
-constexpr auto kFh2FlipMinimo = std::chrono::milliseconds(34);
+// fh2_nativo_no_esperar_vblank: two vblanks a frame on average. A late frame is made up for by the next ones, which may
+// come this much sooner. (A fixed 34 ms after the last flip held a 33 ms frame at 29 fps.)
+constexpr auto kFh2FlipPeriodo = std::chrono::microseconds(33333);
+constexpr auto kFh2FlipAdelanto = std::chrono::milliseconds(8);
 #endif
 constexpr uint32_t kSalidaAncho = 1280;
 constexpr uint32_t kSalidaAlto = 720;
@@ -1204,6 +1218,7 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
         } else if (EsRegistroDeEncuadre(indice)) {
           ++generacion_encuadre_;
         }
+        sucios_.Marcar(indice, 1);
       }
       registros_[indice] = valor;
     }
@@ -1268,6 +1283,9 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
       mips_cambios_.push_back({indice, registros_[indice], valor});
     }
 #endif
+    if (registros_[indice] != valor) {
+      sucios_.Marcar(indice, 1);
+    }
     registros_[indice] = valor;
     if (indice >= rex::graphics::XE_GPU_REG_SCRATCH_REG0 &&
         indice <= rex::graphics::XE_GPU_REG_SCRATCH_REG7) {
@@ -1374,6 +1392,7 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
       VerificarBloque(indice, cuenta, datos_verificacion, mira_valores, cambio_vs, cambio_ps, cambio_fetch,
                       cambio_encuadre);
     }
+    sucios_.Marcar(indice, cuenta);
     if (cambio_vs) {
       ++generacion_constantes_vs_;
     }
@@ -1633,6 +1652,7 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
     if (verificar) {
       VerificarTramoMarcador(indice, cuenta, origen, vs, ps, fetch, encuadre);
     }
+    sucios_.Marcar(indice, cuenta);
     // The same counters and generations as EscribirRegistrosEnBloque for a block with these registers.
     if (indice >= 0x4000 && indice < 0x4800) {
       constantes_escritas_ += cuenta;
@@ -1797,9 +1817,20 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
     return true;
   }
 
-  // Writes the held entries whose submission is done, in order; with esperar, waits for the GPU.
-  void Fh2ProcesarDiferidas(bool esperar) {
-    while (!fh2_diferidas_.empty()) {
+  // The value a memory word has for the ring: the last held write to it, if there is one.
+  void Fh2ValorRetenido(uint32_t direccion, uint32_t& valor) const {
+    for (auto d = fh2_diferidas_.rbegin(); d != fh2_diferidas_.rend(); ++d) {
+      if (!d->interrupcion && ((d->a ^ direccion) & 0x1FFFFFFC) == 0) {
+        valor = xenos::GpuSwap(xenos::GpuSwap(d->b, static_cast<xenos::Endian>(d->a & 0x3)),
+                               static_cast<xenos::Endian>(direccion & 0x3));
+        return;
+      }
+    }
+  }
+
+  // Writes the held entries whose submission is done, in order and at most cuantas; with esperar, waits for the GPU.
+  void Fh2ProcesarDiferidas(bool esperar, size_t cuantas = SIZE_MAX) {
+    while (!fh2_diferidas_.empty() && cuantas--) {
       const Fh2Diferida d = fh2_diferidas_.front();
       if (!destinos_->Fh2EnvioTerminado(d.envio, esperar)) {
         return;
@@ -2187,6 +2218,9 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
           swap_alto_.store(datos.Leer(), std::memory_order_relaxed);
         }
         TrazaSwap();
+#if defined(FH2_RECOMP)
+        Fh2PasoCoches();
+#endif
         Presentar();
         AnotarJuegoPorDelante();  // Measurement only
         break;
@@ -2208,9 +2242,8 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
         const uint32_t referencia = datos.Leer();
         const uint32_t mascara = datos.Leer();
 #if defined(FH2_RECOMP)
-        // The ring waits for the CPU, which may be waiting for a held fence: they all go out first.
         if (!fh2_diferidas_.empty()) {
-          Fh2ProcesarDiferidas(true);
+          Fh2ProcesarDiferidas(false);
         }
 #endif
         const auto inicio_regmem = Reloj::now();  // for the "[tiron]" line
@@ -2226,13 +2259,25 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
               (Registro(sondeo) & UINT32_C(0x80000000))) {
             GuardarRegistro(sondeo, 0);  // MakeCoherent: there is no shared memory to synchronize
           }
-          const uint32_t valor = (info & 0x10) ? LeerMemoria(sondeo) : Registro(sondeo);
+          uint32_t valor = (info & 0x10) ? LeerMemoria(sondeo) : Registro(sondeo);
+#if defined(FH2_RECOMP)
+          if ((info & 0x10) && !fh2_diferidas_.empty()) {
+            Fh2ValorRetenido(sondeo, valor);
+          }
+#endif
           if (Compara(info, valor & mascara, referencia)) {
             break;
           }
 #if defined(FH2_RECOMP)
-          if (espera_flip && Reloj::now() - fh2_ultimo_flip_ >= kFh2FlipMinimo &&
-              REXCVAR_GET(fh2_nativo_no_esperar_vblank)) {
+          // The ring waits for the CPU, which may be waiting for a held fence: the oldest one goes out, waiting for
+          // the GPU only here. Most of these waits (45 a frame) are met already.
+          if (const size_t retenidas = fh2_diferidas_.size()) {
+            Fh2ProcesarDiferidas(true, 1);
+            if (fh2_diferidas_.size() != retenidas) {
+              continue;
+            }
+          }
+          if (espera_flip && Reloj::now() >= fh2_flip_objetivo_ && REXCVAR_GET(fh2_nativo_no_esperar_vblank)) {
             flip_soltado = true;
             ++fh2_flips_soltados_;
             break;
@@ -2247,7 +2292,13 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
             }
             break;
           }
-          const int32_t pausa_us = REXCVAR_GET(nfsmw_nativo_espera_regmem_us);
+          int64_t pausa_us = REXCVAR_GET(nfsmw_nativo_espera_regmem_us);
+#if defined(FH2_RECOMP)
+          if (espera_flip) {  // not past the moment it may end
+            pausa_us = std::min<int64_t>(pausa_us, std::chrono::duration_cast<std::chrono::microseconds>(
+                                                       fh2_flip_objetivo_ - Reloj::now()).count());
+          }
+#endif
           rex::thread::Sleep(std::chrono::microseconds(pausa_us > 50 ? pausa_us : 50));
           ++vueltas;
         }
@@ -2255,7 +2306,9 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
         // The D3D waits on the word twice per swap, back to back: for the flip before and for this one. Only the
         // second finds it set.
         if (espera_flip && (vueltas || flip_soltado)) {
-          fh2_ultimo_flip_ = Reloj::now();
+          const auto fin = Reloj::now() + kFh2FlipPeriodo;
+          fh2_flip_objetivo_ = std::clamp<Reloj::time_point>(fh2_flip_objetivo_ + kFh2FlipPeriodo,
+                                                             fin - kFh2FlipAdelanto, fin);
         }
 #endif
         /*
@@ -2462,6 +2515,11 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
         if (base != UINT32_MAX) {
           const uint8_t* origen = memory_->TranslatePhysical(direccion);
           const uint32_t indice = base + (tipo_indice & 0x7FF);
+#if defined(FH2_RECOMP)
+          if (paquetes_rapidos_ && mips_reflejo_.empty() && RegistrosRapidos(indice, cantidad, origen)) {
+            break;
+          }
+#endif
           for (uint32_t i = 0; i < cantidad; ++i) {
             EscribirRegistro(indice + i, rex::memory::load_and_swap<uint32_t>(origen + size_t(i) * 4));
           }
@@ -2740,6 +2798,65 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
     }
   }
 
+#if defined(FH2_RECOMP)
+  // --- fh2_opponent_reflections: which car is the player's ------------------------------------------------------
+  //
+  // The scene's stencil has each car's own number (1-63). The player's car is the one whose distance to the camera is
+  // short and steady.
+  // shortcut: in the chase view a car that stays right at the camera for seconds is taken for the player's; when it is
+  // seen in a race, read the player's car from the game.
+  bool Fh2CocheAjeno() {
+    const uint32_t coche = Registro(rex::graphics::XE_GPU_REG_RB_STENCILREFMASK) & 0x3F;
+    if (!coche || !(Registro(rex::graphics::XE_GPU_REG_RB_DEPTHCONTROL) & 0x1)) {
+      return false;
+    }
+    float distancia2 = 0.0f, eje2 = 0.0f;
+    for (uint32_t c = 0; c < 3; ++c) {  // the car's place (vertex c11) from the camera (c_eyePosWS, pixel c59)
+      const float eje = std::bit_cast<float>(registros_[0x4000 + 8 * 4 + c]);
+      const float d = std::bit_cast<float>(registros_[0x4000 + 11 * 4 + c]) -
+                      std::bit_cast<float>(registros_[0x4400 + 59 * 4 + c]);
+      eje2 += eje * eje;
+      distancia2 += d * d;
+    }
+    // Not every shader of a car has both constants: what the others leave there is far away. A few draws with a number
+    // are no car: they do not have a car's axis in c8.
+    if (std::fabs(eje2 - 1.0f) < 0.02f && distancia2 < coches_[coche].cerca2) {
+      coches_[coche].cerca2 = distancia2;
+    }
+    return coche != coche_propio_;
+  }
+
+  void Fh2PasoCoches() {  // once per Swap
+    uint32_t propio = 0;
+    float mejor = 10.0f;  // metres
+    for (uint32_t i = 1; i < coches_.size(); ++i) {
+      CocheVisto& c = coches_[i];
+      if (c.cerca2 == kCocheNoVisto) {
+        c.media = -1.0f;
+        continue;
+      }
+      const float d = std::sqrt(std::exchange(c.cerca2, kCocheNoVisto));
+      if (c.media < 0.0f) {
+        c.media = d;
+        c.desvio = 0.0f;
+      } else {
+        c.desvio += (std::fabs(d - c.media) - c.desvio) * 0.05f;
+        c.media += (d - c.media) * 0.05f;
+      }
+      if (const float nota = c.media + 4.0f * c.desvio; nota < mejor) {
+        mejor = nota;
+        propio = i;
+      }
+    }
+    if (propio != coche_propio_) {
+      coche_propio_ = propio;
+      if (++cambios_coche_propio_ <= 30) {
+        REXLOG_INFO("[fh2] opponent reflections off: the player's car is number {} ({:.1f} m)", propio, mejor);
+      }
+    }
+  }
+#endif
+
   void DibujarNativo() {
     if (!AsegurarDestinos()) {
       return;
@@ -2753,6 +2870,35 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
       Fh2AnotarConstantesVs();
 #endif
     }
+#if defined(FH2_RECOMP)
+    // No blur: the velocity pass scales each speed by 1 + w / (1 + (speed * z)^y), motionBlurParams1 (c125). w = 0 is
+    // the whole speed. y = 0 and w = -2 give 0 for every speed.
+    constexpr uint32_t kExponenteDesenfoque = 0x4400 + 125 * 4 + 1, kFuerzaDesenfoque = kExponenteDesenfoque + 2;
+    const bool sin_desenfoque = ps_dibujo_ && ps_dibujo_->shader && ps_dibujo_->shader->huella == kFh2HuellaVelocidad &&
+                                !REXCVAR_GET(fh2_motion_blur);
+    const uint32_t exponente_del_juego = registros_[kExponenteDesenfoque], fuerza_del_juego = registros_[kFuerzaDesenfoque];
+    if (sin_desenfoque) {
+      registros_[kExponenteDesenfoque] = 0;
+      registros_[kFuerzaDesenfoque] = std::bit_cast<uint32_t>(-2.0f);
+      sucios_.Marcar(kExponenteDesenfoque, 3);
+      ++generacion_constantes_ps_;
+    }
+    // fh2_opponent_reflections: reflectionScaler (c52.x) multiplies the reflection in the shaders of paint and glass. The
+    // six simple glass shaders do not have it: there Direct (c124.x) and Glancing (c168.x) are the strength.
+    constexpr std::array<uint32_t, 3> kFuerzaReflejo = {0x4400 + 52 * 4, 0x4400 + 124 * 4, 0x4400 + 168 * 4};
+    constexpr std::array<uint64_t, 6> kCristalSimple = {0x4BEE03DF27ACAC39, 0xDC3C4D7A7F68E922, 0xE2D519FF332D2354,
+                                                        0xD9A5EEF2B8831487, 0x450EA5216D2A6A6B, 0x96AB06642402459E};
+    std::array<uint32_t, 3> reflejo_del_juego{};
+    size_t reflejos_a_cero = 0;
+    if (ps_dibujo_ && ps_dibujo_->shader && !REXCVAR_GET(fh2_opponent_reflections) && Fh2CocheAjeno()) {
+      reflejos_a_cero = std::ranges::find(kCristalSimple, ps_dibujo_->shader->huella) != kCristalSimple.end() ? 3 : 1;
+      for (size_t i = 0; i < reflejos_a_cero; ++i) {
+        reflejo_del_juego[i] = std::exchange(registros_[kFuerzaReflejo[i]], 0u);
+        sucios_.Marcar(kFuerzaReflejo[i], 1);
+      }
+      ++generacion_constantes_ps_;
+    }
+#endif
     PeticionDibujo peticion;
     peticion.registros = registros_.data();
     peticion.vs = vs_dibujo_;
@@ -2764,6 +2910,7 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
     peticion.generacion_fetch = generacion_fetch_;
     peticion.generacion_encuadre = generacion_encuadre_;
     peticion.vegetacion_juego = vegetacion_juego_;  // nfsmw_d3d_vegetacion_juego
+    peticion.sucios = &sucios_;
     // Timer on 1 of every kCronometroDibujosCada draws, with the time scaled up (as in Paquete).
     // The phase comes from a counter that is not reset on each report (dibujos_medidos_ is), offset to
     // the middle of the batch: counting from 1, draws 33, 97, 161... are timed here, and the stage timer
@@ -2777,10 +2924,25 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
     } else {
       destinos_->Dibujar(peticion);
     }
+#if defined(FH2_RECOMP)
+    if (sin_desenfoque) {
+      registros_[kExponenteDesenfoque] = exponente_del_juego;
+      registros_[kFuerzaDesenfoque] = fuerza_del_juego;
+      sucios_.Marcar(kExponenteDesenfoque, 3);
+      ++generacion_constantes_ps_;
+    }
+    if (reflejos_a_cero) {
+      for (size_t i = 0; i < reflejos_a_cero; ++i) {
+        registros_[kFuerzaReflejo[i]] = reflejo_del_juego[i];
+        sucios_.Marcar(kFuerzaReflejo[i], 1);
+      }
+      ++generacion_constantes_ps_;
+    }
+#endif
     ++dibujos_medidos_;
   }
 
-  void HacerCopia() {
+  void HacerCopia(uint32_t x_cara = 0) {
     if (!AsegurarDestinos()) {
       return;
     }
@@ -2804,6 +2966,7 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
     r.pa_sc_window_scissor_br = Registro(g::XE_GPU_REG_PA_SC_WINDOW_SCISSOR_BR);
     r.pa_su_sc_mode_cntl = Registro(g::XE_GPU_REG_PA_SU_SC_MODE_CNTL);
     r.pa_su_vtx_cntl = Registro(g::XE_GPU_REG_PA_SU_VTX_CNTL);
+    r.x_cara = x_cara;
     r.fetch_vertices[0] = Registro(g::XE_GPU_REG_SHADER_CONSTANT_FETCH_00_0);
     r.fetch_vertices[1] = Registro(g::XE_GPU_REG_SHADER_CONSTANT_FETCH_00_1);
     TrazarCopia(r);
@@ -2948,6 +3111,7 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
       }
     };
     const auto invalidar = [&] {
+      sucios_.Todo();
       ++generacion_constantes_vs_;
       ++generacion_constantes_ps_;
       ++generacion_fetch_;
@@ -2998,7 +3162,7 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
       if (en_atlas) {
         poner_cara(m, sin_borrado);
       }
-      HacerCopia();
+      HacerCopia(en_atlas ? m.cara * pitch : 0);
       if (en_atlas) {
         quitar_cara();
       }
@@ -3331,7 +3495,7 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
   void CargarShaderCacheado(uint32_t direccion_tipo, uint32_t tamano, const uint8_t* origen) {
     const uint32_t tipo = direccion_tipo & 0x3;
     const size_t bytes = size_t(tamano) * sizeof(uint32_t);
-    auto& vias = cargas_cache_[tipo][size_t((uint64_t(direccion_tipo) * 0x9E3779B97F4A7C15ull) >> 57)];
+    auto& vias = cargas_cache_[tipo][size_t((uint64_t(direccion_tipo) * 0x9E3779B97F4A7C15ull) >> 54)];
     if (im_atajo_fase_ == kImAtajoSinEmpezar) {
       EmpezarImAtajo();
     }
@@ -3822,15 +3986,8 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
     }
     const uint64_t par = (uint64_t(vs_actual_ ? vs_actual_->numero + 1 : 0) << 32) |
                          (ps_actual_ ? ps_actual_->numero + 1 : 0);
-    // In a race there are 40 distinct pairs and ~2,200 draws per frame, mostly runs of the same
-    // material. Remembering the previous pair avoids the set insert (a hash and a possible cache
-    // miss) on every draw.
-    if (par != ultimo_par_shaders_) {
-      ultimo_par_shaders_ = par;
-      if (pares_.size() < 4096) {
-        pares_.insert(par);
-      }
-    }
+    cambios_par_shaders_ += par != ultimo_par_shaders_;
+    ultimo_par_shaders_ = par;
   }
 
   // Step C5b: the game thread's Draw* record that corresponds to this ring draw.
@@ -4240,6 +4397,109 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
     return textura;
   }
 
+#if defined(FH2_RECOMP)
+  // Registers [indice, indice + n) from big-endian guest words, as EscribirRegistrosEnBloque leaves them, for the ranges
+  // without side effects that lie inside one class. False, and nothing written, for any other.
+  bool RegistrosRapidos(uint32_t indice, uint32_t n, const uint8_t* origen) {
+    const uint32_t fin = indice + n;
+    uint32_t* destino = registros_.data() + indice;
+    if (indice >= 0x4000) {
+      bool cambio;
+      if (fin <= 0x4400) {
+        cambio = CopiarConCambio(destino, origen, n);
+        generacion_constantes_vs_ += cambio;
+        constantes_escritas_ += n;
+      } else if (indice >= 0x4400 && fin <= 0x4800) {
+        cambio = CopiarConCambio(destino, origen, n);
+        generacion_constantes_ps_ += cambio;
+        constantes_escritas_ += n;
+      } else if (indice >= kRegFetchPrimero && fin <= kRegFetchUltimo + 1) {
+        cambio = CopiarConCambio(destino, origen, n);
+        generacion_fetch_ += cambio;
+        fetch_escritas_ += n;
+      } else if (indice > kRegFetchUltimo && fin <= kNumRegistros) {
+        cambio = CopiarConCambio(destino, origen, n);
+      } else {
+        return false;
+      }
+      if (cambio) {
+        sucios_.Marcar(indice, n);
+      }
+      return true;
+    }
+    // Render state: the registers with side effects are all below 0x2000.
+    static_assert(kRegRampaUltimo < 0x2000 && rex::graphics::XE_GPU_REG_COHER_STATUS_HOST < 0x2000 &&
+                  rex::graphics::XE_GPU_REG_SCRATCH_REG7 < 0x2000);
+    if (indice < 0x2000 || fin > 0x4000) {
+      return false;
+    }
+    bool encuadre = false;
+    for (uint32_t i = 0; i < n; ++i) {
+      const uint32_t nuevo = rex::memory::load_and_swap<uint32_t>(origen + size_t(i) * 4);
+      if (destino[i] != nuevo) {
+        destino[i] = nuevo;
+        encuadre |= EsRegistroDeEncuadre(indice + i);
+        sucios_.estado |= fh1::nativo::MascaraEstadoRegistro(indice + i);
+      }
+    }
+    generacion_encuadre_ += encuadre;
+    return true;
+  }
+
+  // The packets an indirect buffer is mostly made of (a third is padding, a quarter registers, a sixth bin masks), up to
+  // the first one that needs Paquete. The one packet in kCronometroPaquetesCada that is timed goes to Paquete too, so
+  // "tiempos por paquete" keeps the general path's cost for all of them.
+  void PaquetesRapidos(Lector& lector) {
+    if (!paquetes_rapidos_ || registros_en_bloque_ <= 0 || registros_vectoriales_ <= 0 ||
+        bloques_verificados_ < kBloquesAVerificar || !mips_reflejo_.empty()) {
+      return;
+    }
+    const uint32_t antes = lector.pos;
+    uint32_t pos = lector.pos;
+    uint64_t paquetes = 0;
+    uint64_t registros = 0;
+    uint64_t palabras = 0;
+    uint64_t libres = kCronometroPaquetesCada - 1 - (cronometro_paquetes_ & (kCronometroPaquetesCada - 1));
+    while (pos < lector.fin && libres != 0) {
+      const uint8_t* const p = lector.base + size_t(pos) * 4;
+      const uint32_t paquete = rex::memory::load_and_swap<uint32_t>(p);
+      const uint32_t tipo = paquete >> 30;
+      if (tipo == 2) {  // padding
+        ++pos;
+      } else if (tipo == 0) {
+        const uint32_t n = ((paquete >> 16) & 0x3FFF) + 1;
+        if (!paquete || (paquete & 0x8000) || lector.fin - pos <= n ||
+            !RegistrosRapidos(paquete & 0x7FFF, n, p + 4)) {
+          break;
+        }
+        pos += 1 + n;
+        ++registros;
+        palabras += n;
+      } else if ((paquete & 0xFFFF7F01) == 0xC0006000 && lector.fin - pos >= 2) {
+        // PM4_SET_BIN_MASK_LO, one word, not predicated.
+        static_assert(xenos::PM4_SET_BIN_MASK_LO == 0x60);
+        bin_mask_ = (bin_mask_ & 0xFFFFFFFF00000000ull) | rex::memory::load_and_swap<uint32_t>(p + 4);
+        SumarSoloAnillo(opcodes_[xenos::PM4_SET_BIN_MASK_LO]);
+        ++cuenta_opcode_[xenos::PM4_SET_BIN_MASK_LO];
+        pos += 2;
+      } else {
+        break;
+      }
+      ++paquetes;
+      --libres;
+    }
+    if (pos != antes) {
+      lector.pos = pos;
+      cronometro_paquetes_ += paquetes;
+      SumarSoloAnillo(paquetes_, decltype(paquetes_.load())(paquetes));
+      cuenta_registros_ += registros;
+      palabras_bloque_ += palabras;
+    }
+  }
+
+  const bool paquetes_rapidos_ = REXCVAR_GET(fh2_nativo_paquetes_rapidos);
+#endif
+
   void BuferIndirecto(uint32_t direccion, uint32_t palabras, int profundidad) {
     SumarSoloAnillo(indirectos_);
     if (trazando_) {  // diagnostic: the frame trace also lists the indirect buffers
@@ -4250,6 +4510,12 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
     lector.pos = 0;
     lector.fin = palabras;
     while (lector.Pendientes()) {
+#if defined(FH2_RECOMP)
+      PaquetesRapidos(lector);
+      if (!lector.Pendientes()) {
+        break;
+      }
+#endif
       if (!Paquete(lector, profundidad)) {
         if (trazando_) {
           REXLOG_INFO("[traza] IB {:08X} cortado en la palabra {} de {}", direccion, lector.pos, palabras);
@@ -5257,9 +5523,9 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
       }
 #endif
       NFSMW_INFORME_SEGUN(diferir_informe, "[nativo] C5a: cargas={} distintos={} identificados={} sin_identificar={} "
-                  "ambiguos={}; dibujos con VS y PS={} sin VS={} sin PS={}; pares VS/PS={}",
+                  "ambiguos={}; dibujos con VS y PS={} sin VS={} sin PS={}; VS/PS pair changes={}",
                   e.cargas + cargas_cacheadas_, e.distintos, e.identificados, e.sin_identificar, e.ambiguos,
-                  dibujos_identificados_, dibujos_sin_vs_, dibujos_sin_ps_, pares_.size());
+                  dibujos_identificados_, dibujos_sin_vs_, dibujos_sin_ps_, cambios_par_shaders_);
 #if defined(NFSC_RECOMP) || defined(FH2_RECOMP)
       {
         std::vector<std::pair<uint64_t, DetalleSinVs>> lista(sin_vs_detalle_.begin(), sin_vs_detalle_.end());
@@ -5390,7 +5656,7 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
   std::atomic<uint32_t> callback_{0};
   std::atomic<uint32_t> callback_datos_{0};
 #if defined(FH2_RECOMP)
-  Reloj::time_point fh2_ultimo_flip_{};  // end of the last wait for a flip (ring thread only)
+  Reloj::time_point fh2_flip_objetivo_{};  // when the next wait for a flip may end (ring thread only)
   uint32_t fh2_flips_soltados_ = 0;      // waits for a flip cut short since the last report
 #endif
   std::atomic<uint32_t> anillo_base_{0};
@@ -5483,7 +5749,7 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
   std::unordered_map<uint64_t, DetalleSinVs> sin_vs_detalle_;
 #endif
   uint64_t dibujos_sin_ps_ = 0;
-  std::unordered_set<uint64_t> pares_;
+  uint64_t cambios_par_shaders_ = 0;
   // Step C5b: matching with the game's Draw* calls (ring thread only).
   std::deque<RegistroDibujo> pendientes_;
   std::unordered_map<uint32_t, const EntradaShader*> objetos_;
@@ -5532,7 +5798,7 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
     uint32_t version_ranura = 0;
     uint32_t version_global = 0;
   };
-  std::array<std::array<std::array<CargaShader, 2>, 128>, 2> cargas_cache_{};
+  std::array<std::array<std::array<CargaShader, 2>, 1024>, 2> cargas_cache_{};
   uint64_t cargas_tic_ = 0;
   uint64_t cargas_cacheadas_ = 0;
   uint64_t generaciones_microcodigo_ = 0;
@@ -5589,6 +5855,7 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
   // travel in PeticionDibujo so the translator does not redo per draw what has not changed.
   uint64_t generacion_fetch_ = 0;
   uint64_t generacion_encuadre_ = 0;
+  RegistrosSucios sucios_;
 #if defined(FH2_RECOMP)
   // fh2_nativo_mips_reflejo_juntos (VaciarMipsReflejo).
   struct MipReflejo {
@@ -5613,6 +5880,14 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
   // The halving PS (library n2160 on 2026-10-19): XXH3 of its masked microcode, as EntradaShader::huella.
   static constexpr uint64_t kHuellaPsMipReflejo = UINT64_C(0xEBF88EFD4462AC36);
   std::vector<MipReflejo> mips_reflejo_;
+  // fh2_opponent_reflections (Fh2PasoCoches), by stencil number.
+  static constexpr float kCocheNoVisto = 1e12f;
+  struct CocheVisto {
+    float cerca2 = kCocheNoVisto;  // this frame's shortest distance to the camera, squared
+    float media = -1.0f, desvio = 0.0f;
+  };
+  std::array<CocheVisto, 64> coches_{};
+  uint32_t coche_propio_ = 0, cambios_coche_propio_ = 0;
   std::vector<CambioRegistro> mips_cambios_;
   std::vector<uint32_t> mips_tramo_;
   uint32_t mips_superficie_ = 0;

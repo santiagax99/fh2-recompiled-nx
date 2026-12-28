@@ -18,6 +18,7 @@
 #include <rex/ppc/function.h>
 #include <rex/ppc/intrinsics.h>
 #include <rex/ppc/stack.h>
+#include <rex/ppc/vec_unaligned.h>
 
 // Consumer-facing using declarations
 using rex::ppc::FindPPCFuncByName;

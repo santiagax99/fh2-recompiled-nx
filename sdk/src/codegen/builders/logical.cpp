@@ -276,8 +276,35 @@ bool build_rotldi(BuilderContext& ctx) {
 // Rotate Left Word
 //=============================================================================
 
+namespace {
+// rotl32(rS, sh) & mask for a mask in the low word that does not wrap, as the 32-bit shift, extract or rotate it is:
+// one A64 instruction, where the rotate of the doubled word takes two or three. The upper word is 0 in both forms.
+std::string RotateWord(const std::string& rs, uint32_t sh, uint32_t mask) {
+  if (sh == 0)
+    return fmt::format("({}.u32 & 0x{:X}u)", rs, mask);
+  if ((mask & ((1u << sh) - 1u)) == 0) {  // only bits the left shift brings
+    if (mask == (0xFFFFFFFFu << sh))
+      return fmt::format("((uint32_t)({}.u32 << {}))", rs, sh);
+    return fmt::format("((uint32_t)({}.u32 << {}) & 0x{:X}u)", rs, sh, mask);
+  }
+  if (mask < (1u << sh)) {  // only bits the right shift brings
+    if (mask == (1u << sh) - 1u)
+      return fmt::format("({}.u32 >> {})", rs, 32 - sh);
+    return fmt::format("(({}.u32 >> {}) & 0x{:X}u)", rs, 32 - sh, mask);
+  }
+  return fmt::format("(__builtin_rotateleft32({}.u32, {}) & 0x{:X}u)", rs, sh, mask);
+}
+}  // namespace
+
 bool build_rlwimi(BuilderContext& ctx) {
   const uint64_t mask = compute_mask(ctx.insn.operands[3] + 32, ctx.insn.operands[4] + 32);
+  if (ctx.insn.operands[3] <= ctx.insn.operands[4]) {
+    ctx.println("\t{}.u64 = {} | ({}.u64 & 0x{:X});", ctx.r(ctx.insn.operands[0]),
+                RotateWord(ctx.r(ctx.insn.operands[1]), ctx.insn.operands[2], static_cast<uint32_t>(mask)),
+                ctx.r(ctx.insn.operands[0]), ~mask);
+    emitRecordFormCompare(ctx);
+    return true;
+  }
   ctx.println(
       "\t{}.u64 = (__builtin_rotateleft64({}.u32 | ({}.u64 << 32), {}) & 0x{:X}) | ({}.u64 & "
       "0x{:X});",
@@ -288,6 +315,13 @@ bool build_rlwimi(BuilderContext& ctx) {
 }
 
 bool build_rlwinm(BuilderContext& ctx) {
+  if (ctx.insn.operands[3] <= ctx.insn.operands[4]) {
+    const uint64_t mask = compute_mask(ctx.insn.operands[3] + 32, ctx.insn.operands[4] + 32);
+    ctx.println("\t{}.u64 = {};", ctx.r(ctx.insn.operands[0]),
+                RotateWord(ctx.r(ctx.insn.operands[1]), ctx.insn.operands[2], static_cast<uint32_t>(mask)));
+    emitRecordFormCompare(ctx);
+    return true;
+  }
   ctx.println("\t{}.u64 = __builtin_rotateleft64({}.u32 | ({}.u64 << 32), {}) & 0x{:X};",
               ctx.r(ctx.insn.operands[0]), ctx.r(ctx.insn.operands[1]), ctx.r(ctx.insn.operands[1]),
               ctx.insn.operands[2],

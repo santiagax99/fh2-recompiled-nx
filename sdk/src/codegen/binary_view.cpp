@@ -105,9 +105,17 @@ BinaryView BinaryView::fromModule(const runtime::Module& module) {
                    view.sections_.size(), view.baseAddress_, view.imageSize_);
 
   // Debug aid: REXGLUE_DUMP_IMAGE=<folder> writes the loaded (decrypted, decompressed) image as
-  // image_<base>.bin, with every section at its offset from the base, for disassembling by address.
+  // image_<base>.bin, with every section at its offset from the base, for disassembling by address and for the tools that
+  // read the game's data (tools/ro_constants.py, tools/dead_ctx_defs.py), which need the PE header too.
   if (const char* dir = std::getenv("REXGLUE_DUMP_IMAGE"); dir && *dir) {
     std::vector<uint8_t> image(view.imageSize_, 0);
+    for (const auto& section : binarySections) {
+      if (section.host_data) {
+        const uint32_t offset = section.virtual_address - view.baseAddress_;
+        std::copy(section.host_data - offset, section.host_data, image.begin());
+        break;
+      }
+    }
     for (const auto& section : view.sections_) {
       const uint32_t offset = section.baseAddress - view.baseAddress_;
       std::copy(section.data, section.data + section.size, image.begin() + offset);

@@ -7,6 +7,24 @@ Switch. The other changes are only tested on Linux.
 
 - Only in the branch `deko3d`, work in progress: a renderer for the Switch that uses deko3d and not Vulkan, from FH1-nx.
   It needs shader files of its own. See [docs/deko3d.md](docs/deko3d.md).
+  - Faster: a race with all opponents starts at 28.3 to 30 fps and then runs at 30 fps, with the CPU at 1020 MHz. This needs
+    a PGO profile, less detail and the PCM sound banks. A person played the build with these changes on the console. The
+    Vulkan form of this branch has the same game code, but nobody ran it on the console.
+    - 11 files of hand-written code from FH1-nx replace functions of the game: sound mixer, Direct3D, visibility tests and
+      physics (`app/src/fh1`, settings `fh1_nativo_*`).
+    - The code generator makes shorter code, and `tools/codegen.sh` runs eight new steps. Build `rexglue` again and run it.
+    - The renderer works out only what changed since the last draw (`fh2_dk_only_changes`), and the common GPU packets take
+      a short path (`fh2_nativo_paquetes_rapidos`).
+    - A late frame no longer moves all later frames back. The game's clock takes no lock.
+  - Settings menu in the game: L + R + Minus. It saves into `fh2.toml`. Tested on the console, but not all pages.
+  - The motion blur is off by default (`fh2_motion_blur`). It also smeared the cabin and the mirrors.
+  - Option: no reflections on the cars of the opponents (`fh2_opponent_reflections`). Tested on the console.
+  - The copies of the reflection levels go to the right place. They went over the levels of other faces, and the paint of
+    your car flickered. Nobody confirmed on the console yet that the flicker is gone.
+  - Experimental, off by default: weather (`fh2_weather`). Overcast and rain worked on the console. The others are not
+    finished.
+  - Option: the game mixes its sound at 32 or 24 kHz and not at 48 kHz (`fh2_audio_mezcla_hz`). This is less work for the
+    CPU, but it cuts the highest tones.
   - The background of the race menu and the pause menu fills the screen again when the dynamic resolution is active. You
     must make the shader files again. Checked on the console.
   - The renderer draws each headlight only on the part of the screen that it can reach. Ran on the console.

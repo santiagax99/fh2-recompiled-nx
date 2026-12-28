@@ -31,6 +31,12 @@ REXCVAR_DEFINE_BOOL(fh2_audio_estereo, false, "FH2",
 REXCVAR_DEFINE_BOOL(fh2_audio_estereo_pliegue, true, "FH2",
                     "With fh2_audio_estereo: fold each channel's 5.1 levels to stereo with the output stage's "
                     "weights. Off, the library's own stereo levels are used (engine and exhaust quieter), to compare");
+// The system object's constructor (sub_83078F30) stores 48000 at +1188 and nothing sets it later. The library's voice
+// format, block timing and effects all read it, so this is a rate it supports (fh1-nx, fh1_audio_mezcla_hz).
+REXCVAR_DEFINE_INT32(fh2_audio_mezcla_hz, 48000, "FH2",
+                     "The rate the game's audio library mixes at: 48000 (its own), 32000 (two thirds of the mixing "
+                     "work, no sound above 16 kHz) or 24000 (half, none above 12 kHz). Read once, at the start")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
 namespace {
 
@@ -88,6 +94,10 @@ REX_HOOK_RAW(sub_83042518) {
     // in 5.1 (console lap of 2026-12-23).
     REXLOG_INFO("[fh2 audio] stereo asked before init: result {}", resultado);
     g_estereo.store(resultado == 0, std::memory_order_relaxed);
+  }
+  const int32_t hz = REXCVAR_GET(fh2_audio_mezcla_hz);
+  if ((hz == 32000 || hz == 24000) && sistema >= 0x10000 && CargarU32(base, sistema + 1188) == 48000) {
+    GuardarU32(base, sistema + 1188, uint32_t(hz));
   }
   __imp__sub_83042518(ctx, base);
   Informar("after init", base, sistema);

@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstdio>
 #include <cstring>
 
 #include <fmt/format.h>
@@ -58,6 +59,16 @@ REXCVAR_DEFINE_INT32(guest_thread_host_stack_kb,
 
 REXCVAR_DEFINE_BOOL(ignore_thread_priorities, true, "Kernel",
                     "Ignores game-specified thread priorities");
+
+#if REX_PLATFORM_SWITCH
+// From FH1-nx's SDK. Horizon time-slices only priority 0x3B (10 ms slices), where every guest thread runs, so with the
+// cores full the threads that make the frame can wait a whole slice behind another game thread. Risk: a raised thread
+// that spins on a 0x3B thread of its core keeps that thread from running.
+REXCVAR_DEFINE_STRING(switch_guest_priority_entries, "", "Switch",
+                      "Horizon priority of guest threads by entry point, hex, 2B to 3B: \"82001234:2C,82005678:2E\". "
+                      "A thread that is not listed runs at 3B. Empty: off")
+    .lifecycle(rex::cvar::Lifecycle::kRequiresRestart);
+#endif
 
 REXCVAR_DEFINE_BOOL(ignore_thread_affinities, true, "Kernel",
                     "Ignores game-specified thread affinities");
@@ -404,8 +415,19 @@ namespace {
 // the GPU and the kernel's own workers. This is the scheme MarathonRecomp-NX
 // ships with. Host threads are told apart by the name their owner gives them
 // before Create().
-int SwitchPriorityFor(bool guest_thread, std::string_view name) {
+int SwitchPriorityFor(bool guest_thread, uint32_t entry, std::string_view name) {
   if (guest_thread) {
+    const std::string list = REXCVAR_GET(switch_guest_priority_entries);
+    for (const char* at = list.c_str(); *at;) {
+      unsigned address = 0, priority = 0;
+      if (std::sscanf(at, " %x:%x", &address, &priority) == 2 && address == entry &&
+          priority >= REX_SWITCH_PRIO_AUDIO && priority <= REX_SWITCH_PRIO_GUEST) {
+        REXSYS_INFO("guest thread {:08X}: Horizon priority 0x{:X}", entry, priority);
+        return int(priority);
+      }
+      at += std::strcspn(at, ",");
+      at += *at == ',';
+    }
     return REX_SWITCH_PRIO_GUEST;
   }
   // set_name() stores the name with the handle appended ("Audio Worker (F8000014)"),
@@ -532,7 +554,8 @@ X_STATUS XThread::Create() {
   thread_ = rex::thread::Thread::Create(params, [this]() {
     rex::initialize_seh_thread();
 #if REX_PLATFORM_SWITCH
-    RexSwitchSetCurrentThreadPriority(SwitchPriorityFor(guest_thread_, thread_name_));
+    RexSwitchSetCurrentThreadPriority(
+        SwitchPriorityFor(guest_thread_, creation_params_.start_address, thread_name_));
 #endif
     runtime::ThreadState::Bind(thread_state_.get());
 
@@ -565,9 +588,10 @@ X_STATUS XThread::Create() {
     return X_STATUS_NO_MEMORY;
   }
 
-  // Set the thread name based on host ID (for easier debugging).
+  // A guest thread is named by its entry point: the console profile then shows which one it is.
   if (thread_name_.empty()) {
-    set_name(fmt::format("XThread{:04X}", thread_->system_id()));
+    set_name(guest_thread_ ? fmt::format("Guest {:08X}", creation_params_.start_address)
+                           : fmt::format("XThread{:04X}", thread_->system_id()));
   }
 
 #if !REX_PLATFORM_SWITCH

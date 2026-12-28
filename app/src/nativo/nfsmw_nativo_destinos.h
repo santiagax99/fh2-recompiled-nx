@@ -44,6 +44,9 @@ struct RegistrosCopia {
   uint32_t pa_sc_window_scissor_br = 0;
   uint32_t pa_su_sc_mode_cntl = 0;
   uint32_t pa_su_vtx_cntl = 0;
+  // Our own shift of the source, not the game's: the column of the face in the joined reflection levels
+  // (VaciarMipsReflejo). The destination does not move with it.
+  uint32_t x_cara = 0;
   // Fetch constant 0 as vertices: the copy rectangle (D3D9 puts it there).
   uint32_t fetch_vertices[2] = {};
 };

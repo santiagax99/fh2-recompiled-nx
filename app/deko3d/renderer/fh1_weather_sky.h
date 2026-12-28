@@ -122,7 +122,6 @@ void OvercastSky(uint64_t ps, const Sky& sky, Read&& read, Write&& write) {
       for (uint32_t c = 0; c < 3; ++c) fade(12, c, std::sqrt(std::max(air[c] * clear_scale, 0.0f)));
       break;
     }
-    case kSkyCubePs:
     default:
       break;
   }

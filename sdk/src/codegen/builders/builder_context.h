@@ -114,6 +114,20 @@ struct BuilderContext {
    */
   bool localizeNonVolatiles() const;
 
+  /// Whether r0, r2, r11, r12, f0 and v32-v63 are C++ locals in the current function (non_argument_as_local).
+  bool localizeNonArguments() const;
+
+  /// A callee that reads or leaves those registers in ctx: non_argument_as_local_keep, the save/restore helpers (frame
+  /// pointer in r12) and share_registers functions.
+  bool keepsNonArgumentsInCtx(const FunctionNode& function) const;
+
+  /// Marks a place where the non-argument locals go to ctx (before a call) or come back (after it). emitCpp writes the
+  /// copies once it knows which of them the function uses. Without "vectors", only the general registers.
+  void handOverNonArguments(const char* indent, bool back, bool vectors);
+
+  /// Whether a callee that keeps those registers in ctx uses f0 or v32-v63 there.
+  bool keepsVectorsInCtx(const FunctionNode& function) const;
+
   /**
    * @brief Get expression for general-purpose register access.
    * @param index Register index (0-31)

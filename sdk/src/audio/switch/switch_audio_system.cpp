@@ -66,6 +66,63 @@ constexpr u64 kPumpIntervalNs = 1'000'000'000ull * SwitchAudioDriver::kChannelSa
 constexpr size_t kTargetQueuedFrames = 6;
 constexpr size_t kMinQueuedFrames = 2;
 
+// The title's ambient sounds (from FH1-nx's SDK): a few loops (RexSwitchSetAmbientLoop) and one that plays once
+// (RexSwitchPlayAmbientOnce). 48 kHz stereo floats that live as long as the program.
+struct AmbientLoop {
+  std::atomic<const float*> samples{nullptr};
+  std::atomic<uint32_t> frames{0};
+  std::atomic<float> volume{0.0f};
+  std::atomic<uint32_t> age{0};  // samples mixed since the title's last call
+  size_t position = 0;           // the output thread's own, as is `now`
+  float now = 0.0f;
+};
+AmbientLoop g_ambient_loops[2];
+struct AmbientOnce {
+  std::atomic<const float*> samples{nullptr};
+  std::atomic<uint32_t> frames{0};
+  std::atomic<float> volume{0.0f};
+  std::atomic<uint32_t> asked{0};  // counts the calls
+  uint32_t played = 0;             // the output thread's own, as are the rest
+  size_t position = SIZE_MAX;
+} g_ambient_once;
+constexpr uint32_t kAmbientHold = 48000 / 4;     // a loop goes quiet when the calls stop: loading, a video, a pause
+constexpr float kAmbientRamp = 1.0f / 24000.0f;  // volume a sample, 0 to 1 in half a second
+
+void MixAmbientInto(float* out, size_t frames, float gain) {
+  for (AmbientLoop& a : g_ambient_loops) {
+    const float* loop = a.samples.load(std::memory_order_acquire);
+    if (!loop) continue;
+    const uint32_t age = a.age.fetch_add(uint32_t(frames), std::memory_order_relaxed);
+    const float target = age < kAmbientHold ? a.volume.load(std::memory_order_relaxed) : 0.0f;
+    if (age >= kAmbientHold) a.age.store(kAmbientHold, std::memory_order_relaxed);
+    if (target == 0.0f && a.now == 0.0f) continue;
+    const size_t length = a.frames.load(std::memory_order_relaxed);
+    for (size_t i = 0; i < frames; ++i) {
+      a.now += std::clamp(target - a.now, -kAmbientRamp, kAmbientRamp);
+      if (a.position >= length) a.position = 0;
+      out[i * 2] += loop[a.position * 2] * a.now * gain;
+      out[i * 2 + 1] += loop[a.position * 2 + 1] * a.now * gain;
+      ++a.position;
+    }
+  }
+  AmbientOnce& o = g_ambient_once;
+  if (const uint32_t asked = o.asked.load(std::memory_order_acquire); asked != o.played) {
+    o.played = asked;
+    o.position = 0;
+  }
+  const size_t length = o.frames.load(std::memory_order_relaxed);
+  if (o.position < length) {
+    const float* sound = o.samples.load(std::memory_order_relaxed);
+    const float volume = o.volume.load(std::memory_order_relaxed) * gain;
+    const size_t count = std::min(frames, length - o.position);
+    for (size_t i = 0; i < count; ++i) {
+      out[i * 2] += sound[(o.position + i) * 2] * volume;
+      out[i * 2 + 1] += sound[(o.position + i) * 2 + 1] * volume;
+    }
+    o.position += count;
+  }
+}
+
 }  // namespace
 
 /* --- driver ------------------------------------------------------------------ */
@@ -314,6 +371,7 @@ void SwitchAudioSystem::FillAndAppend(size_t buffer_index) {
       }
     }
   }
+  MixAmbientInto(output.mix.data(), kBufferSamples, gain);
   s16* samples = output.samples[buffer_index];
   bool pcm_nonzero = false;
   // How much the mix saturates before it is clipped (the crackling in handheld mode). Counting only.
@@ -400,3 +458,27 @@ void SwitchAudioSystem::OutputThreadMain() {
 }
 
 }  // namespace rex::audio::nx
+
+// A looped sound of the title's own over the game's. Call it every frame with the volume wanted now; the volume moves
+// smoothly, and the sound fades out by itself when the calls stop. A slot always gets the same samples, and they must
+// stay valid for good.
+extern "C" void RexSwitchSetAmbientLoop(uint32_t slot, const float* stereo_48k, uint32_t frames, float volume) {
+  using namespace rex::audio::nx;
+  if (slot >= std::size(g_ambient_loops) || !stereo_48k || !frames) return;
+  AmbientLoop& a = g_ambient_loops[slot];
+  a.frames.store(frames, std::memory_order_relaxed);
+  a.volume.store(volume, std::memory_order_relaxed);
+  a.age.store(0, std::memory_order_relaxed);
+  a.samples.store(stereo_48k, std::memory_order_release);
+}
+
+// Plays a sound once. One at a time: a new one cuts off the last, so leave time between them. The samples must stay
+// valid for good, and all sounds given here must have the same length.
+extern "C" void RexSwitchPlayAmbientOnce(const float* stereo_48k, uint32_t frames, float volume) {
+  using namespace rex::audio::nx;
+  AmbientOnce& o = g_ambient_once;
+  o.frames.store(frames, std::memory_order_relaxed);
+  o.volume.store(volume, std::memory_order_relaxed);
+  o.samples.store(stereo_48k, std::memory_order_relaxed);
+  o.asked.fetch_add(1, std::memory_order_release);
+}

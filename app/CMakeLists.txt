@@ -19,6 +19,8 @@ set(FH2_SOURCES
     src/fh2_captura.cpp
     # Guards on game functions (null checks the console never needed).
     src/fh2_correcoes.cpp
+    # Constants folded into the generated code, compared with the game's memory (not on the Switch).
+    src/fh2_ro_check.cpp
     # The mix format of the game's audio library (cvar fh2_audio_estereo).
     src/fh2_audio.cpp
     src/fh2_desempenho.cpp
@@ -27,7 +29,14 @@ set(FH2_SOURCES
     # The simulation step time the main loop measures: log and optional cap (cvar fh2_dt_max_ms).
     src/fh2_tempo.cpp
     src/fh2_perfil.cpp
-    src/fh2_censo.cpp
+    # FH1-nx's hand-written natives of the FMOD and Direct3D library functions both games share (src/fh1/README.md).
+    src/fh1/fh1_mezcla_nativo.cpp
+    src/fh1/fh1_reverb_nativo.cpp
+    src/fh1/fh1_fmod_nativo.cpp
+    src/fh1/fh1_dsp_grafo_nativo.cpp
+    src/fh1/fh1_d3d_constantes_nativo.cpp
+    src/fh1/fh1_d3d_registros_nativo.cpp
+    src/fh1/fh1_streamer_nativo.cpp
     # The game's Sleep and SwitchToThread per call site (cvar fh2_medir_esperas).
     src/fh2_esperas.cpp
     # The game's two memcpy on the host's memcpy (cvar fh2_memcpy_nativo).
@@ -52,6 +61,23 @@ set(FH2_SOURCES
     src/fh2_nativo_ganchos.cpp
     src/fh2_nativo_enlaces.cpp
 )
+# These four use ARM instructions. Other processors run the translated functions.
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64")
+    list(APPEND FH2_SOURCES src/fh1/fh1_cull_nativo.cpp src/fh1/fh1_marco_nativo.cpp
+                            src/fh1/fh1_fisica_nativo.cpp src/fh1/fh1_fisica_nativo2.cpp)
+endif()
+# The natives round like the translated code: no fused a*b+c beyond the ones they write (as FH1-nx builds them).
+set_source_files_properties(src/fh1/fh1_mezcla_nativo.cpp src/fh1/fh1_reverb_nativo.cpp src/fh1/fh1_fmod_nativo.cpp
+                            src/fh1/fh1_dsp_grafo_nativo.cpp src/fh1/fh1_d3d_registros_nativo.cpp
+                            src/fh1/fh1_cull_nativo.cpp src/fh1/fh1_marco_nativo.cpp
+                            src/fh1/fh1_fisica_nativo.cpp src/fh1/fh1_fisica_nativo2.cpp
+                            PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
+# Counting wrappers on 612 Direct3D library functions (cvar fh2_censo). They cost every call a test and stop the
+# compiler from inlining it, so a build has them only on request; then run tools/llamadas_directas.py --con-censo.
+option(FH2_CENSO "Debug: count the calls into the game's Direct3D library" OFF)
+if(FH2_CENSO)
+    list(APPEND FH2_SOURCES src/fh2_censo.cpp)
+endif()
 
 if(ANDROID)
     # SDLActivity loads SDL_main from libmain.so (android/app/src/main/cpp/CMakeLists.txt builds this).
@@ -79,7 +105,7 @@ endif()
 # Native renderer: FH2's branches, its folder, the SDK's xxHash (shader library fingerprints) and the SDK
 # presenter's precompiled SPIR-V (it draws the game image into the presenter output).
 target_compile_definitions(fh2 PRIVATE FH2_RECOMP=1)
-target_include_directories(fh2 PRIVATE src/nativo)
+target_include_directories(fh2 PRIVATE src/nativo deko3d/renderer)  # deko3d/renderer: fh1_mem_invitado.h
 if(REXSDK_DIR)
     target_include_directories(fh2 PRIVATE "${REXSDK_DIR}/thirdparty/xxHash" "${REXSDK_DIR}/src/ui/shaders")
 endif()
@@ -116,6 +142,19 @@ if(REXGLUE_PLATFORM_SWITCH)
                 target_compile_definitions(${alvo} PRIVATE REX_PPC_NO_FLUSH_MODE_SWITCH=1)
             endif()
         endforeach()
+    endif()
+    # vrsqrtefp, vrefp and vlogefp as NEON estimates with two Newton steps (tools/vmx_float_macros.py), as fh1-nx ships
+    # them. The Xbox 360's own are estimates of 12 bits or fewer.
+    option(FH2_SWITCH_VMX_RAPIDO "Switch: fast VMX estimates in the translated code" ON)
+    if(FH2_SWITCH_VMX_RAPIDO)
+        foreach(alvo fh2_recomp ${REXGLUE_DLL_MODULE_TARGETS})
+            if(TARGET ${alvo})
+                target_compile_definitions(${alvo} PRIVATE REX_VMX_FAST_ESTIMATES=1)
+            endif()
+        endforeach()
+        # The natives that take the place of such code.
+        set_property(SOURCE src/fh1/fh1_d3d_registros_nativo.cpp src/fh1/fh1_fisica_nativo.cpp
+                     src/fh1/fh1_fisica_nativo2.cpp APPEND PROPERTY COMPILE_DEFINITIONS REX_VMX_FAST_ESTIMATES=1)
     endif()
     # LTO across the game code and ours (with tools/llamadas_directas.py the compiler can inline small game
     # functions across files). Off by default: the link needs a lot of RAM (16 GB with -flto=2 for NFSMW).
@@ -180,10 +219,16 @@ if(REXGLUE_PLATFORM_SWITCH)
         # fh1_dk_glsl.cpp: the SPIR-V path, which the shader package replaces. fh1_dk_uam2.cpp: Switch 2.
         list(FILTER _dk_sources EXCLUDE REGEX "/(fh1_dk_glsl|fh1_dk_uam2)\\.cpp$")
         target_sources(fh2 PRIVATE ${_dk_sources})
-        # Only the ring thread runs these: no guard on their static setting caches (as FH1-nx builds them).
+        # The in-game settings menu (L + R + Minus) and its host-drawn UI (src/menu/ui/hostui, Pinyon Shift's).
+        file(GLOB _menu CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/menu/*.cpp"
+                                          "${CMAKE_CURRENT_SOURCE_DIR}/src/menu/ui/hostui/*.cpp")
+        target_sources(fh2 PRIVATE ${_menu})
+        target_include_directories(fh2 PRIVATE src src/menu)
+        # Only the ring thread runs these: no guard on their static setting caches (as FH1-nx builds them). -g1: line
+        # tables for the console profile, as above.
         foreach(_f dibujos destinos geometria texturas smaa)
             set_source_files_properties("${_dk}/renderer/fh1_dk_${_f}.cpp" PROPERTIES
-                                        COMPILE_OPTIONS "-fno-threadsafe-statics")
+                                        COMPILE_OPTIONS "-fno-threadsafe-statics;-g1")
         endforeach()
         # thirdparty/smaa: the renderer includes ../../thirdparty/smaa.
         target_include_directories(fh2 PRIVATE "${_dk}" "${_dk}/renderer" "${_dk}/thirdparty/smaa"

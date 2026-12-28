@@ -18,6 +18,8 @@
 #include <utility>
 #include <vector>
 
+#include "fh2_registros_sucios.h"
+
 namespace rex::memory {
 class Memory;
 }
@@ -283,6 +285,8 @@ struct PeticionDibujo {
   // kVeg* flags (nfsmw_nativo_ganchos.h) of the record the draw comes with; 0 = no verdict from the game
   // (nfsmw_d3d_vegetacion_juego).
   uint16_t vegetacion_juego = 0;
+  // FH2: the registers written since the renderer last looked; the deko3d renderer clears the marks it takes.
+  RegistrosSucios* sucios = nullptr;
 };
 
 struct EstadisticasDibujos {

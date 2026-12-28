@@ -81,6 +81,7 @@ Result __real_nwindowQueueBuffer(NWindow* nw, s32 slot, const NvMultiFence* fenc
 Result __real_bqDequeueBuffer(Binder* b, bool async, u32 width, u32 height, s32 format, u32 usage, s32* buf,
                               NvMultiFence* fence);
 void __real_svcSleepThread(s64 nano);
+void __real_svcSignalProcessWideKey(u32* key, s32 num);
 }
 
 namespace {
@@ -1087,6 +1088,16 @@ void __wrap_svcSleepThread(s64 nano) {
   const u64 desde = armGetSystemTick();
   __real_svcSleepThread(nano);
   Anotar(nano == 0 ? kSleep0 : nano < 0 ? kSleepCeder : nano <= 1000000 ? kSleepCorto : kSleepLargo, desde);
+}
+
+// Every notify of a condition variable comes here, and most find nobody waiting (events, mutants and semaphores notify
+// on each change). The kernel keeps the key at 1 while threads wait on it: svcWaitProcessWideKeyAtomic writes it before
+// it lets go of the mutex, and the signal that wakes the last one clears it. So a 0 needs no system call.
+void __wrap_svcSignalProcessWideKey(u32* key, s32 num) {
+  __atomic_thread_fence(__ATOMIC_SEQ_CST);
+  if (__atomic_load_n(key, __ATOMIC_RELAXED) != 0) {
+    __real_svcSignalProcessWideKey(key, num);
+  }
 }
 
 /*

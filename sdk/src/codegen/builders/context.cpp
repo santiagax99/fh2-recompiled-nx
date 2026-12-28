@@ -48,10 +48,29 @@ bool BuilderContext::localizeNonVolatiles() const {
   return config().nonVolatileRegistersAsLocalVariables && !fn.sharesRegisters();
 }
 
+// These registers are volatile and pass no arguments in the 360 ABI, so a value crosses a call in them only where
+// tools/non_argument_audit.py finds one. Those functions are on non_argument_as_local_keep.
+bool BuilderContext::localizeNonArguments() const {
+  return config().nonArgumentRegistersAsLocalVariables && !keepsNonArgumentsInCtx(fn);
+}
+
+bool BuilderContext::keepsNonArgumentsInCtx(const FunctionNode& function) const {
+  const std::string_view name = function.name();
+  return function.sharesRegisters() || name.starts_with("__save") || name.starts_with("__rest") ||
+         config().nonArgumentKeep.contains(static_cast<uint32_t>(function.base()));
+}
+
+void BuilderContext::handOverNonArguments(const char* indent, bool back, bool vectors) {
+  if (localizeNonArguments())
+    println("{}//@na-{}{}", indent, back ? "back" : "in", vectors ? "+v" : "");
+}
+
+bool BuilderContext::keepsVectorsInCtx(const FunctionNode& function) const {
+  return config().nonArgumentKeepVectors.contains(static_cast<uint32_t>(function.base()));
+}
+
 std::string BuilderContext::r(size_t index) {
-  const auto& cfg = config();
-  if ((cfg.nonArgumentRegistersAsLocalVariables &&
-       (index == 0 || index == 2 || index == 11 || index == 12)) ||
+  if ((localizeNonArguments() && (index == 0 || index == 2 || index == 11 || index == 12)) ||
       (localizeNonVolatiles() && index >= 14)) {
     locals.r[index] = true;
     return fmt::format("r{}", index);
@@ -60,8 +79,7 @@ std::string BuilderContext::r(size_t index) {
 }
 
 std::string BuilderContext::f(size_t index) {
-  const auto& cfg = config();
-  if ((cfg.nonArgumentRegistersAsLocalVariables && index == 0) ||
+  if ((localizeNonArguments() && index == 0) ||
       (localizeNonVolatiles() && index >= 14)) {
     locals.f[index] = true;
     return fmt::format("f{}", index);
@@ -70,8 +88,7 @@ std::string BuilderContext::f(size_t index) {
 }
 
 std::string BuilderContext::v(size_t index) {
-  const auto& cfg = config();
-  if ((cfg.nonArgumentRegistersAsLocalVariables && (index >= 32 && index <= 63)) ||
+  if ((localizeNonArguments() && (index >= 32 && index <= 63)) ||
       (localizeNonVolatiles() && ((index >= 14 && index <= 31) || (index >= 64 && index <= 127)))) {
     locals.v[index] = true;
     return fmt::format("v{}", index);
@@ -220,12 +237,19 @@ void BuilderContext::emit_function_call(uint32_t address) {
         for (const auto& edge : fn.tailCalls())
           if (edge.site == base)
             isTail = true;
+        handOverNonArguments("\t", false, keepsVectorsInCtx(*targetFn));
         emit_call_sharing_registers(fmt::format("{}(ctx, base);", name), !isTail, "\t");
+        handOverNonArguments("\t", true, keepsVectorsInCtx(*targetFn));
         return;
       }
 
+      const bool handOver = keepsNonArgumentsInCtx(*targetFn);
       emitCtx.reference(name);
+      if (handOver)
+        handOverNonArguments("\t", false, keepsVectorsInCtx(*targetFn));
       println("\t{}(ctx, base);", name);
+      if (handOver)
+        handOverNonArguments("\t", true, keepsVectorsInCtx(*targetFn));
       return;
     }
 
@@ -348,6 +372,8 @@ void BuilderContext::emit_conditional_branch(bool not_, std::string_view cond) {
           auto* targetFn = callTarget->asFunction();
           emitCtx.reference(targetFn->name());
           println("\tif ({}{}.{}) {{", not_ ? "!" : "", cr(insn.operands[0]), cond);
+          if (keepsNonArgumentsInCtx(*targetFn))
+            handOverNonArguments("\t\t", false, keepsVectorsInCtx(*targetFn));
           if (targetFn->sharesRegisters())
             emit_call_sharing_registers(fmt::format("{}(ctx, base);", targetFn->name()), false,
                                         "\t\t");

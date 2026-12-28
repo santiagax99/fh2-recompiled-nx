@@ -87,6 +87,27 @@ fh2_nativo_envio_parcial = 0
 # With 2 faces the reflections at the edge of your car flicker.
 fh2_reflexo_faces = 3
 
+# ---- Only for the deko3d form -----------------------------------------------------------------------------------------
+# The settings menu in the game (L + R + Minus) changes most of these.
+
+# The renderer lowers the resolution when the GPU is late. This is the lowest scale, 0.5 to 1.0. The default is 0.75.
+fh1_dk_dr_min = 0.9
+
+# How the picture is scaled to the screen: "fsr_lite", "fsr_full", "sharpen", "bilinear" or "nearest".
+fh1_upscale = "fsr_lite"
+
+# Weather: "off" (default), "overcast", "rain", "storm", "snow", "blizzard", "changing" or "winter".
+# Experimental: only "overcast" and "rain" are tested. It changes the look and the sound, not the grip.
+# fh2_weather = "rain"
+
+# ---- Picture ----------------------------------------------------------------------------------------------------------
+
+# Reflections on the cars of the opponents. true is the default. They reflect a sky that is too bright.
+fh2_opponent_reflections = false
+
+# The motion blur of the game. Off by default. In the cockpit view it also smears the cabin and the mirrors.
+# fh2_motion_blur = true
+
 # ---- Game -------------------------------------------------------------------------------------------------------------
 
 # Language, if your copy of the game has it:
@@ -109,6 +130,10 @@ user_language = 1
 # The game mixes its sound in stereo and not in 5.1. The mixer thread then uses about 36 % of a CPU core and not 52 %
 # (measured at the normal CPU clock). Off by default. Tested on the console in a race.
 # fh2_audio_estereo = true
+
+# The rate at which the game mixes its sound: 48000 (default), 32000 or 24000.
+# Lower rates use less CPU. 32000 has no sound above 16 kHz, 24000 has none above 12 kHz. 32000 is tested on the console.
+# fh2_audio_mezcla_hz = 32000
 
 # Samples in one block of the sound mixer: 256 (default, the game's own size), 512 or 1024.
 # Longer blocks use a little less CPU, but the sound between 2 and 12 kHz was about 2 dB lower on Linux. Not tested.

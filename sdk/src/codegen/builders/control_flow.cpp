@@ -101,6 +101,9 @@ bool build_blrl(BuilderContext& ctx) {
   ctx.println("\t{{ auto old_lr = ctx.lr;");
   if (!ctx.config().skipLr)
     ctx.println("\tctx.lr = 0x{:X};", ctx.base + 4);
+  // Vectors never cross a call through a pointer: the 360's compiler passes values in them only between functions it
+  // sees both of.
+  ctx.handOverNonArguments("\t", false, false);
   ctx.println("\tREX_CALL_INDIRECT_FUNC(uint32_t(old_lr)); }}");
   ctx.csrState = CSRState::Unknown;
   return true;
@@ -147,6 +150,8 @@ bool build_bctr(BuilderContext& ctx) {
         case TargetKind::Import:
           if (auto* targetFn = ctx.graph().getFunction(label)) {
             ctx.emitCtx.reference(targetFn->name());
+            if (ctx.keepsNonArgumentsInCtx(*targetFn))
+              ctx.handOverNonArguments("\t\t", false, ctx.keepsVectorsInCtx(*targetFn));
             if (targetFn->sharesRegisters())
               ctx.emit_call_sharing_registers(fmt::format("{}(ctx, base);", targetFn->name()),
                                               false, "\t\t");
@@ -183,6 +188,7 @@ bool build_bctr(BuilderContext& ctx) {
     // The validation phase will report missing switch tables.
     // An indirect tail jump may land on a fragment split off this very function (the
     // targets the hole finder declared), which reads our live registers from ctx.
+    ctx.handOverNonArguments("\t", false, true);
     ctx.emit_call_sharing_registers(fmt::format("REX_CALL_INDIRECT_FUNC({}.u32);", ctx.ctr()),
                                     false, "\t");
     ctx.println("\treturn;");
@@ -193,6 +199,7 @@ bool build_bctr(BuilderContext& ctx) {
 bool build_bctrl(BuilderContext& ctx) {
   if (!ctx.config().skipLr)
     ctx.println("\tctx.lr = 0x{:X};", ctx.base + 4);
+  ctx.handOverNonArguments("\t", false, false);
   ctx.println("\tREX_CALL_INDIRECT_FUNC({}.u32);", ctx.ctr());
   ctx.csrState = CSRState::Unknown;  // the call could change it
   return true;
@@ -200,6 +207,7 @@ bool build_bctrl(BuilderContext& ctx) {
 
 bool build_bnectr(BuilderContext& ctx) {
   ctx.println("\tif (!{}.eq) {{", ctx.cr(ctx.insn.operands[0]));
+  ctx.handOverNonArguments("\t\t", false, true);
   ctx.emit_call_sharing_registers(fmt::format("REX_CALL_INDIRECT_FUNC({}.u32);", ctx.ctr()),
                                   false, "\t\t");
   ctx.println("\t\treturn;");

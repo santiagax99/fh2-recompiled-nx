@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs the code generator on one edition tree and the two steps the build depends on.
+# Runs the code generator on one edition tree, the two steps the build depends on and the ones that make it faster.
 #
 #   REXGLUE=out/host/rexglue tools/codegen.sh app
 #   REXGLUE=out/host/rexglue tools/codegen.sh app_usa app_usa/enganchadas.txt app_usa/tabla.tsv
@@ -25,7 +25,11 @@ if [ -f fh2_manifest.toml ]; then
 else
   MANIFIESTO=nfsmw_manifest.toml
 fi
-"$REXGLUE" codegen "$MANIFIESTO" > codegen.log 2>&1 || { echo "codegen failed, see $APP/codegen.log"; exit 1; }
+# The steps below change the generated files, so the generator always starts again (its stamps say "up to date").
+rm -f generated/*/codegen.stamp generated/*/codegen.build.stamp
+IMAGENES=$RAIZ/out/images
+mkdir -p "$IMAGENES"
+REXGLUE_DUMP_IMAGE=$IMAGENES "$REXGLUE" codegen "$MANIFIESTO" > codegen.log 2>&1 || { echo "codegen failed, see $APP/codegen.log"; exit 1; }
 cd "$RAIZ"
 echo "== direct calls"
 if [ -n "${2:-}" ]; then
@@ -35,6 +39,22 @@ else
 fi
 echo "== module names"
 "$PY" tools/nomes_modulos.py "$APP/generated"
+if [ "$1" = app ]; then
+  # fh1-nx's steps over the finished code (each script explains its own). The order matters: the copies of
+  # inline_leaves.py come last. The hooks they look for are app/src's, so the trees of other editions go without.
+  echo "== faster forms"
+  GEN=$APP/generated/default
+  IMAGEN=$IMAGENES/image_82000000.bin
+  XEX=$RAIZ/assets/game_root/default.xex
+  "$PY" tools/vec_byteswap.py --gen "$GEN"
+  "$PY" tools/pch_neon_shuffles.py "$GEN/fh2_pch.h"
+  "$PY" tools/ro_constants.py --gen "$GEN" --image "$IMAGEN" --xex "$XEX"
+  "$PY" tools/ro_constants_cfg.py --gen "$GEN" --image "$IMAGEN" --xex "$XEX"
+  "$PY" tools/dead_ctx_defs.py --gen "$GEN" --image "$IMAGEN"
+  "$PY" tools/vmx_float_macros.py --gen "$GEN"
+  "$PY" tools/vsel_neon.py --gen "$GEN"
+  "$PY" tools/inline_leaves.py --gen "$GEN"
+fi
 echo "== literal copies"
 if [ ! -f "$RAIZ/tools/copia_literal.py" ]; then
   echo "[aviso] sin tools/copia_literal.py; omitiendo copias literales."

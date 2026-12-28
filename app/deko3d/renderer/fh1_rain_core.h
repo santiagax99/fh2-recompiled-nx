@@ -129,7 +129,7 @@ struct Weather {
   double seconds = 0.0;
 
   void Step(Mode mode, double clock, float dt) {
-    if (mode == Mode::kOff || clock < 0.0) {
+    if (clock < 0.0) {  // FH2: off is a clear sky to fade to, so that the menu's change does not jump
       now = {};
       wet = 0.0f;
       last_clock = -1.0;
@@ -253,42 +253,35 @@ inline uint32_t LayersOf(Mode mode) {
 }
 
 // ---- The sky. Its pixel shaders by their container's hash (fh1::native::Shader::huella, the one the renderer's other
-// constants use; not EntradaShader::huella, nor the microcode's). The base game and Title Update 4 have the same ones.
+// constants use; not EntradaShader::huella, nor the microcode's). FH2's: the same shaders as FH1's by the names and the
+// registers of their constant tables.
 
-inline constexpr uint64_t kSkyPs = 0x21128113A1A53549ull;
-inline constexpr uint64_t kSunDiscPs = 0xA5D84AD2F1729E7Bull;
-inline constexpr uint64_t kCloudsPs = 0x4A2CCE8B7C3E72F1ull;       // both cloud layers
-inline constexpr uint64_t kCloudsFrontPs = 0xB8529DA71454FC70ull;  // the front one only
-inline constexpr uint64_t kCumulusPs = 0x83517A9CEEA926E5ull;
-inline constexpr uint64_t kCumulusBackPs = 0xEA36CD99AA220217ull;
-inline constexpr uint64_t kCumulusCubePs = 0xCDF5FC61212AAFE9ull;
-inline constexpr uint64_t kSkyCubePs = 0xBBC3A9CE20EF9031ull;      // reflection cubemap sky without clouds
-inline constexpr uint64_t kSkyFogPs = 0xE119328808ACE145ull;       // horizon fog + sun scatter over the sky dome
-inline constexpr uint64_t kStarsPs = 0x4E1DE3C16B190559ull;        // night stars
+inline constexpr uint64_t kSkyPs = 0xE5C48B67CAF8FF2Aull;
+inline constexpr uint64_t kSunDiscPs = 0xB5653078BC47A46Aull;
+inline constexpr uint64_t kCloudsPs = 0x665B2D54F70CF029ull;       // both cloud layers
+inline constexpr uint64_t kCloudsFrontPs = 0x6B82B282A170F88Cull;  // the front one only
+inline constexpr uint64_t kCumulusPs = 0x899E41BA6D2617EDull;
+inline constexpr uint64_t kCumulusBackPs = 0x59354395434D41A0ull;
+inline constexpr uint64_t kCumulusCubePs = 0x6FE42AB8B69226DCull;
+inline constexpr uint64_t kSkyFogPs = 0xF3B8FBF89BF0AE71ull;       // horizon fog + sun scatter over the sky dome
+inline constexpr uint64_t kStarsPs = 0x52CECFEF8E6FD7EFull;        // night stars
 // Reflection cubemap sky vertex shaders (they compute the sky gradient in VS and pass sqrt(sky) to PS).
-inline constexpr uint64_t kCumulusCubeVs = 0x658DC2C5851A7B07ull;  // paired with kCumulusCubePs
-inline constexpr uint64_t kSkyCubeVs = 0x2F4FC1C582E0CFEDull;      // paired with kSkyCubePs
+inline constexpr uint64_t kCumulusCubeVs = 0xB3B4D9035DF743EAull;  // paired with kCumulusCubePs
+inline constexpr uint64_t kSkyCubeVs = 0x77FE766894FAB967ull;      // without clouds; its PS has no constants
 
-inline bool IsSky(uint64_t ps) {
+inline bool IsSky(uint64_t ps, uint64_t vs) {
   return ps == kSkyPs || ps == kSunDiscPs || ps == kCloudsPs || ps == kCloudsFrontPs || ps == kCumulusPs ||
-         ps == kCumulusBackPs || ps == kCumulusCubePs || ps == kSkyCubePs || ps == kSkyFogPs || ps == kStarsPs;
+         ps == kCumulusBackPs || ps == kCumulusCubePs || ps == kSkyFogPs || ps == kStarsPs || vs == kCumulusCubeVs ||
+         vs == kSkyCubeVs;
 }
 
-// The game's road pixel shaders (H_ROAD_*), by the same hash, sorted: only what they draw gets wet and shiny. The six they
-// share with the terrain's shaders are left out.
+// The game's road pixel shaders, by the same hash, sorted: only what they draw gets wet and shiny. FH2's track shaders
+// H_VBLND3_*_SUMO and H_INT_ROAD_*, without the two they share with the terrain's.
 inline constexpr uint64_t kRoadPs[] = {
-    0x051BA68597F7167Cull, 0x05829E704C02CE5Aull, 0x101CB7DFFEAF2E55ull, 0x162F00D8E50980C0ull, 0x1773354422DED07Eull,
-    0x2452B4EA94D82E29ull, 0x2CB081CD12A6C245ull, 0x3284C1EB529F3FEDull, 0x33BD2CB216DC3AD7ull, 0x347B32141EFF3D90ull,
-    0x365DE697F02CBDD8ull, 0x38BD0F37CB3CA3B8ull, 0x3B724F3E66BEE07Bull, 0x3BCC0CBF1F52C622ull, 0x3FEEC7C3DC4488D1ull,
-    0x415DD87D3DD362CFull, 0x43483325523FEECAull, 0x47E3FCE28654A53Bull, 0x4DCF5B76C1EA66E4ull, 0x4EDFFF6933A4BDC5ull,
-    0x5059D07F9B8D163Aull, 0x511623C8CB9F2E22ull, 0x597DBD8595A5131Cull, 0x59907EAAB441B9E1ull, 0x5F370A72BB621709ull,
-    0x617E94038738CA1Cull, 0x6913244AAC6DF23Cull, 0x6AD367019447F2B2ull, 0x6AF8B233D288F35Cull, 0x6D4106DF0EEAA19Aull,
-    0x6FFC006E9AC225D2ull, 0x80D7489FCE9D4260ull, 0x8802B4783316FF24ull, 0x949FD882A1875197ull, 0xA513638A3E8D938Cull,
-    0xA5EA5FEC6424E8D4ull, 0xA9BC666291030988ull, 0xABB3543110AD1AA5ull, 0xAEFE444E76036BF8ull, 0xB2128DB3C2A9EC54ull,
-    0xB2325F6C84B2ECF3ull, 0xB89186AE735C90ECull, 0xBB243F55DD05E5D9ull, 0xBB7F9FD99C81E23Cull, 0xBCC9A821240AE284ull,
-    0xC300C42498DBAD7Eull, 0xC89A4B2CC91C3616ull, 0xE3C181E5A07C1970ull, 0xE77510ADA1D69AB1ull, 0xE79FE120B3FF68A3ull,
-    0xE965A6F1E314DB9Full, 0xEDBCD1A77FDA7233ull, 0xEF3241F143436EB0ull, 0xF277B3B7B1DD445Eull, 0xF32A6AF203B1F09Dull,
-    0xF4FCEA0F8D27B707ull, 0xF624A869CD1B423Aull, 0xF9460BC5AF11C2EAull, 0xFD867E2B8B23EEADull, 0xFE7CADABB36B8432ull,
+    0x074D1E04E148594Aull, 0x1A17DD6FCC43FC89ull, 0x28FB18D6AB193F26ull, 0x336946DF91547EE6ull, 0x4158A24A548CDEC6ull,
+    0x4312A315FE0082CBull, 0x49A769A86AA53795ull, 0x4C1B01154AAFC006ull, 0x594EC6FA479EE594ull, 0x613232BFF3AC626Dull,
+    0x750B412EAE3BA4D8ull, 0x85BDEA709B99F105ull, 0x8E68F640BEA8949Full, 0xAE018AE67222CF54ull, 0xBCA397788037D473ull,
+    0xBE6BE1A0B968BEDDull, 0xD4B1990DF6526BEDull, 0xD51FC661744D65C5ull, 0xE777D361F02696EFull, 0xF7BFD33B940EF86Aull,
 };
 inline bool IsRoad(uint64_t ps) { return std::binary_search(std::begin(kRoadPs), std::end(kRoadPs), ps); }
 
@@ -334,8 +327,9 @@ inline bool ReadCamera(const uint32_t* constants, Camera& camera) {
   if (!(scale2 > 1e-8) || !std::isfinite(scale2)) return false;
   const double px = std::sqrt(dot(row[0], row[0]) / scale2), py = std::sqrt(dot(row[1], row[1]) / scale2);
   if (!(px > 0.2 && px < 20.0) || !(std::fabs(py / px - 16.0 / 9.0) < 0.02)) return false;
-  // clip.z = a * w - near, with a a hair over 1.
-  const double near_plane = dot(row[2], row[3]) / scale2 * row[3][3] - row[2][3];
+  // clip.z = a * w - near, with a a hair over 1. FH2: clip.z = near - a * w, with a almost 0. The scene's depth is near / w
+  // in both.
+  const double near_plane = std::fabs(dot(row[2], row[3]) / scale2 * row[3][3] - row[2][3]);
   if (!(near_plane > 0.01 && near_plane < 2.0)) return false;
   for (uint32_t c = 0; c < 3; ++c) {
     camera.right[c] = float(axis[0][c]);

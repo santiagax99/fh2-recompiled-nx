@@ -19,6 +19,9 @@
 
 namespace rex::input::nx {
 
+// While a host menu is open the game reads untouched pads (state and keystrokes). Any thread.
+void SetHostMenuOpen(bool open);
+
 // Polls the pads directly from HID shared memory on the calling guest thread.
 // Unlike the SDL driver it needs no window and no UI-thread event pump.
 //

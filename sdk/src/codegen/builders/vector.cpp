@@ -856,6 +856,14 @@ bool build_vmrglw(BuilderContext& ctx) {
 //=============================================================================
 
 bool build_vperm(BuilderContext& ctx) {
+  if (ctx.insn.operands[1] == ctx.insn.operands[2]) {
+    ctx.println(
+        "\tsimde_mm_store_si128((simde__m128i*){}.u8, "
+        "rex::ppc::simde_mm_perm1_epi8_(simde_mm_load_si128((simde__m128i*){}.u8), "
+        "simde_mm_load_si128((simde__m128i*){}.u8)));",
+        ctx.v(ctx.insn.operands[0]), ctx.v(ctx.insn.operands[1]), ctx.v(ctx.insn.operands[3]));
+    return true;
+  }
   ctx.println(
       "\tsimde_mm_store_si128((simde__m128i*){}.u8, "
       "rex::ppc::simde_mm_perm_epi8_(simde_mm_load_si128((simde__m128i*){}.u8), "
@@ -1024,20 +1032,21 @@ bool build_vsr(BuilderContext& ctx) {
   return true;
 }
 
-bool build_vsraw(BuilderContext& ctx) {
-  // TODO(tomc): vectorize
-  for (size_t i = 0; i < 4; i++)
-    ctx.println("\t{}.s32[{}] = {}.s32[{}] >> ({}.u8[{}] & 0x1F);", ctx.v(ctx.insn.operands[0]), i,
-                ctx.v(ctx.insn.operands[1]), i, ctx.v(ctx.insn.operands[2]), i * 4);
+static bool emitShiftRightWords(BuilderContext& ctx, const char* shift) {
+  ctx.println(
+      "\tsimde_mm_store_si128((simde__m128i*){}.u8, {}(simde_mm_load_si128((simde__m128i*){}.u8), "
+      "simde_mm_and_si128(simde_mm_load_si128((simde__m128i*){}.u8), simde_mm_set1_epi32(0x1F))));",
+      ctx.v(ctx.insn.operands[0]), shift, ctx.v(ctx.insn.operands[1]),
+      ctx.v(ctx.insn.operands[2]));
   return true;
 }
 
+bool build_vsraw(BuilderContext& ctx) {
+  return emitShiftRightWords(ctx, "simde_mm_srav_epi32");
+}
+
 bool build_vsrw(BuilderContext& ctx) {
-  // TODO(tomc): vectorize
-  for (size_t i = 0; i < 4; i++)
-    ctx.println("\t{}.u32[{}] = {}.u32[{}] >> ({}.u8[{}] & 0x1F);", ctx.v(ctx.insn.operands[0]), i,
-                ctx.v(ctx.insn.operands[1]), i, ctx.v(ctx.insn.operands[2]), i * 4);
-  return true;
+  return emitShiftRightWords(ctx, "simde_mm_srlv_epi32");
 }
 
 //=============================================================================

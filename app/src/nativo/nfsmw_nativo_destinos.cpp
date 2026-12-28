@@ -2248,14 +2248,21 @@ class DestinosVulkan final : public DestinosNativos, public ContextoDestinos {
         const uint32_t pitch_destino = reg.rb_copy_dest_pitch & 0x3FFF;
         const uint32_t alto_destino = (reg.rb_copy_dest_pitch >> 16) & 0x3FFF;
         // Base in multiples of 32 texels (GetResolveInfo), tiled with the texel size of the copy format.
-        uint32_t base_x = uint32_t(x0) & ~uint32_t(31);
-        uint32_t base_y = uint32_t(y0) & ~uint32_t(31);
+        uint32_t destino_x = uint32_t(x0), destino_y = uint32_t(y0);
+#if defined(FH2_RECOMP)
+        // The joined reflection levels stand side by side in the source only (x_cara). Added to the destination, the shift
+        // put them over other faces' levels, and the car's paint flickered.
+        const int32_t x_cara = int32_t(reg.x_cara);
+        destino_x = uint32_t(std::max(x0 - x_cara, 0));
+#endif
+        uint32_t base_x = destino_x & ~uint32_t(31);
+        uint32_t base_y = destino_y & ~uint32_t(31);
 #if defined(FH2_RECOMP)
         // FH2 resolves its scene in strips (0-256, 256-512, 512-720) into one 1280x720 texture: RB_COPY_DEST_BASE is
         // that texture's address and the tiled offset only locates the strip inside it. When the rectangle fits the
         // destination size, the copy goes into the texture at the base, at (x0, y0); otherwise (a sub-rectangle
         // resolved as a texture of its own) as before.
-        if (uint32_t(x1) <= pitch_destino && uint32_t(y1) <= alto_destino) {
+        if (uint32_t(x1 - x_cara) <= pitch_destino && uint32_t(y1) <= alto_destino) {
           base_x = 0;
           base_y = 0;
         }
@@ -2263,8 +2270,8 @@ class DestinosVulkan final : public DestinosNativos, public ContextoDestinos {
         const uint32_t base =
             reg.rb_copy_dest_base +
             uint32_t(DesplazamientoMosaico2D(int32_t(base_x), int32_t(base_y), pitch_destino, bytes_log2_copia));
-        dx = uint32_t(x0) - base_x;
-        dy = uint32_t(y0) - base_y;
+        dx = destino_x - base_x;
+        dy = destino_y - base_y;
 #if defined(FH2_RECOMP)
         if (fh2_escalado) {
           resuelta = ObtenerResuelta(base & 0x1FFFFFFF, uint32_t(std::max(1, fh2_a_imagen_x(int32_t(pitch_destino)))),

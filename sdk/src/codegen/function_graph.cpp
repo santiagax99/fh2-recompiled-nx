@@ -346,6 +346,44 @@ void emit_print(std::string& out, fmt::format_string<Args...> fmt, Args&&... arg
   fmt::vformat_to(std::back_inserter(out), fmt.get(), fmt::make_format_args(args...));
 }
 
+// Writes the copies BuilderContext::handOverNonArguments marked, one for each non-argument register the whole function
+// uses: a register first used after a call may still be what the callee returns in it.
+void HandOverNonArguments(std::string& body, const RecompilerLocalVariables& locals) {
+  constexpr std::string_view kMark = "//@na-";
+  size_t mark = body.find(kMark);
+  if (mark == std::string::npos)
+    return;
+  std::string in, back;
+  auto add = [&](bool used, char kind, size_t i) {
+    if (used) {
+      in += fmt::format("ctx.{0}{1} = {0}{1}; ", kind, i);
+      back += fmt::format("{0}{1} = ctx.{0}{1}; ", kind, i);
+    }
+  };
+  for (size_t i : {0, 2, 11, 12})
+    add(locals.r[i], 'r', i);
+  const std::string in_general = in, back_general = back;
+  add(locals.f[0], 'f', 0);
+  for (size_t i = 32; i < 64; ++i)
+    add(locals.v[i], 'v', i);
+
+  std::string out;
+  size_t copied = 0;
+  for (; mark != std::string::npos; mark = body.find(kMark, copied)) {
+    const size_t end = body.find('\n', mark);
+    const bool vectors = body.compare(end - 2, 2, "+v") == 0;
+    const std::string& copies = body.compare(mark + kMark.size(), 2, "in") == 0 ? (vectors ? in : in_general)
+                                                                               : (vectors ? back : back_general);
+    const size_t line = body.rfind('\n', mark) + 1;
+    out.append(body, copied, (copies.empty() ? line : mark) - copied);
+    if (!copies.empty())
+      out.append(copies, 0, copies.size() - 1).append(1, '\n');
+    copied = end + 1;
+  }
+  out.append(body, copied);
+  body = std::move(out);
+}
+
 }  // namespace
 
 std::string FunctionNode::emitCpp(const EmitContext& ctx) const {
@@ -605,6 +643,7 @@ std::string FunctionNode::emitCpp(const EmitContext& ctx) const {
     }
   }
 
+  HandOverNonArguments(body, localVariables);
   MarkLoopAccesses(body);
   NarrowSingles(body);
 

@@ -140,8 +140,9 @@ inline float simde_mm_vmsum_narrow_result(double accumulator) noexcept {
 
 #if defined(__aarch64__) || defined(_M_ARM64)
 // NEON form of the two dot products below: the same double operations in the same order (so the same bits;
-// only which of two NaN inputs survives is up to the compiler) without going through the stack. The checks of simde_mm_vmsum_narrow_result only matter for a zero,
-// denormal, infinite or NaN result, so any other one skips them with a single predictable branch.
+// only which of two NaN inputs survives is up to the compiler) without going through the stack. The checks of
+// simde_mm_vmsum_narrow_result only matter for a zero, denormal, infinite or NaN result, so any other one skips
+// them with a single predictable branch.
 inline simde__m128 neon_vmsum_result(float64x1_t accumulator) noexcept {
   const float result = static_cast<float>(vget_lane_f64(accumulator, 0));
   const uint32_t exponent = (std::bit_cast<uint32_t>(result) >> 23) & 0xFFu;
@@ -256,6 +257,17 @@ inline simde__m128i simde_mm_perm_epi8_(simde__m128i a, simde__m128i b, simde__m
   simde__m128i e = simde_mm_sub_epi8(d, simde_mm_and_si128(c, d));
   return simde_mm_blendv_epi8(simde_mm_shuffle_epi8(a, e), simde_mm_shuffle_epi8(b, e),
                               simde_mm_slli_epi32(c, 3));
+#endif
+}
+
+// The same with both vectors equal: bit 4 picks between two equal halves, so one register is enough.
+inline simde__m128i simde_mm_perm1_epi8_(simde__m128i a, simde__m128i c) {
+#if defined(__aarch64__) || defined(_M_ARM64)
+  const uint8x16_t index = veorq_u8(vandq_u8(simde__m128i_to_neon_u8(c), vdupq_n_u8(0x0F)), vdupq_n_u8(0x0F));
+  return simde__m128i_from_neon_u8(vqtbl1q_u8(simde__m128i_to_neon_u8(a), index));
+#else
+  simde__m128i d = simde_mm_set1_epi8(0xF);
+  return simde_mm_shuffle_epi8(a, simde_mm_sub_epi8(d, simde_mm_and_si128(c, d)));
 #endif
 }
 
