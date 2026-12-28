@@ -3385,6 +3385,12 @@ void RenderDk::RefrescarCalientes() {
     // An enabled window offset of 0 moves nothing.
     const bool ventana_ok = (p.alto_destilado || r[gr::XE_GPU_REG_PA_SC_WINDOW_OFFSET] == 0) &&
                             MezclaMultiplica(r[gr::XE_GPU_REG_RB_BLENDCONTROL0]);
+    if (faros_shader_ == 1) {
+      REXLOG_INFO("[deko3d] first headlight pool: blend {:08X}, window offset {:08X}, mode {:08X}, cookie {:08X} {:08X}, "
+                  "ramp {:08X} {:08X}",
+                  r[gr::XE_GPU_REG_RB_BLENDCONTROL0], r[gr::XE_GPU_REG_PA_SC_WINDOW_OFFSET], modo_sc,
+                  r[kRegFetch + 1 * 6], r[kRegFetch + 1 * 6 + 5], r[kRegFetch + 2 * 6], r[kRegFetch + 2 * 6 + 1]);
+    }
     const uint32_t* galleta = r + kRegFetch + 1 * 6;  // b2, the cookie (texb 2:4)
     const uint32_t* rampa = r + kRegFetch + 2 * 6;    // b1, the distance ramp (texb 1:8)
     const bool galleta_borde_negro = ((galleta[0] >> 10) & 0x7) == 6 && ((galleta[0] >> 13) & 0x7) == 6 &&
