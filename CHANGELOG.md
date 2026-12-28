@@ -7,7 +7,7 @@ Switch. The other changes are only tested on Linux.
 
 - Achievement messages show Russian letters on the Switch. Before, each letter was a "?". The program now takes the letters
   that its own font lacks from the system font of the console. This also covers Polish and Greek letters. Russian is
-  tested on the console with the deko3d renderer.
+  tested on the console with the deko3d renderer. Chinese, Japanese and Korean letters still show as "?".
 - Less work per draw for the renderer. A new resolved texture no longer drops all cached texture lookups
   (`fh2_nativo_texturas_por_direccion`), and the search for repeated constant blocks is off by default
   (`fh2_nativo_constantes_por_contenido`). Ran on the console in automatic races.
