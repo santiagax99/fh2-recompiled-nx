@@ -21,8 +21,7 @@ ran at 28 to 30 fps in a test of an earlier build. See [Performance](#performanc
 
 - The cars of the opponents reflect a sky that is too bright. The settings template turns these reflections off.
 - The sound can crackle for a moment when all CPU cores are full.
-- Nobody checked long sessions, the films with the new decoder, the screens after a race, the car dealer, the paint shop,
-  docked mode or online play.
+- Nobody checked long sessions, the screens after a race, the car dealer, the paint shop, docked mode or online play.
 
 [docs/deko3d.md](docs/deko3d.md) has the full list.
 

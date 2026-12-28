@@ -3,7 +3,7 @@
 Changes for players and developers, newest first. "Tested on the console" means that a person played with the change on a
 Switch. The other changes are only tested on Linux.
 
-## Unreleased
+## 0.1.1 (2026-12-28)
 
 - The game starts in the system language of the console, or in US English when the game does not have that language. The
   settings menu has a new page PROFILE with the row LANGUAGE and 12 choices. A choice needs a restart. This follows FH1-nx.
@@ -18,7 +18,7 @@ The first release. It is a test version.
   runs before the loader threads (`switch_guest_priority_entries` in the settings template), and the queue holds 85 ms of
   sound and not 53 ms. The template also mixes the sound in stereo at 32 kHz, which is less work for the CPU.
 - FFmpeg decodes the films of the game, as in FH1-nx, also those with B frames. The game's own decoder ran some films at 16
-  to 23 fps. The speed and the picture with FFmpeg are not checked yet. `fh1_video_wmv3_nativo = false` is the old way.
+  to 23 fps. With FFmpeg the first film ran at 30 fps on the console, at 11 ms a frame and not 38 ms. `fh1_video_wmv3_nativo = false` is the old way.
 - The game needs no PCM sound banks for speed any more. The XMA decoder is now the one of FH1-nx: it keeps decoded sound in
   memory and opens fewer decoders. On the console the decoder thread took 5 % of a CPU core and not 24 %. A drive in free
   roam ran at 27 to 30 fps, after 21 to 25 fps in the first 20 seconds.

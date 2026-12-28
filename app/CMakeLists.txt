@@ -254,6 +254,6 @@ if(REXGLUE_PLATFORM_SWITCH)
     rexglue_switch_add_nro(fh2
         NAME "FH2 Recompiled"
         AUTHOR "FH2 Recompiled contributors"
-        VERSION "0.1.0"
+        VERSION "0.1.1"
         ${FH2_SWITCH_ICON_ARG})
 endif()
