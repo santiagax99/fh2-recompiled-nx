@@ -89,6 +89,9 @@ use them any more.
 
 ### Make the two files
 
+The script runs three optimizer passes. The files on our console, which gave the numbers in [Speed](#speed), had 40 passes
+for most shaders. Files from the script draw the same picture but need more GPU time. We did not measure how much.
+
 `shader_package.sh` is a script for developers: you must build its tools yourself. Run
 `tools/switch/prepare_game.py --shaders` first ([game-files.md](game-files.md)). It leaves the extracted shader containers
 in `app/out/shaders_fh2/contenedores`. The head of the script lists its inputs:
