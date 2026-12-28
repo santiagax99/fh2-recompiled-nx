@@ -6,7 +6,7 @@ Switch. The other changes are only tested on Linux.
 ## Unreleased
 
 - The films and the music of the start screen are as loud with `fh2_audio_estereo = true` as in the 5.1 mode. Before, the
-  sound of the films was 8 to 9 dB too quiet. Tested on the console.
+  sound of the films was 8 to 9 dB too quiet (#1). Tested on the console.
 
 ## 0.1.1 (2026-12-28)
 
