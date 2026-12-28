@@ -116,6 +116,8 @@ endif()
 if(REXGLUE_PLATFORM_SWITCH)
     # CPU, GPU and memory clocks (fh2_switch_boost, off by default: the docked rates in both modes).
     target_sources(fh2 PRIVATE src/fh2_switch_relojes.cpp)
+    # The console's system language as the game's, until the player chooses one.
+    target_sources(fh2 PRIVATE src/fh2_system_language.cpp)
     # The movies through FFmpeg. Only here: the hooks need the XMediaFacade in the same executable, and on the other
     # systems it is a shared library.
     target_sources(fh2 PRIVATE src/fh1/fh1_video_nativo.cpp src/fh1/fh1_video_wmv3.cpp)

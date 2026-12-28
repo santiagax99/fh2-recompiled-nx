@@ -83,10 +83,10 @@ switch_read_ends_watch = true
 
 # ---- Game -------------------------------------------------------------------------------------------------------------
 
-# Language, if your copy of the game has it:
-# 1 English (default), 2 Japanese, 3 German, 4 French, 5 Spanish, 6 Italian, 7 Korean, 8 Chinese (traditional),
-# 9 Portuguese, 10 Chinese (simplified), 11 Polish, 12 Russian
-user_language = 1
+# Language (PROFILE page of the settings menu), after a restart. Without these two lines the game takes the console's
+# system language, or US English when the game does not have that one. The example is Russian. The page writes both numbers.
+# user_language = 12
+# user_country = 88
 
 # The gamertag that the game shows, up to 15 characters. Empty uses the name of the profile.
 # user_gamertag = ""

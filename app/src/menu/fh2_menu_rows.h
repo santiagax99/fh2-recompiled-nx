@@ -19,7 +19,7 @@ struct Option {
 // A row of choices. Unused options have no label. A row shows RESTART when its cvar's lifecycle asks for it.
 struct Row {
   const char* label = nullptr;
-  std::array<Option, 10> options{};
+  std::array<Option, 12> options{};
 };
 
 inline constexpr std::array<Row, 1> kWeather = {{
@@ -152,6 +152,24 @@ inline constexpr std::array<Row, 1> kControls = {{
     {"FACE BUTTONS",
      {{{"BY LETTER", {{{"input_xbox_layout", "false"}}}},
        {"BY POSITION", {{{"input_xbox_layout", "true"}}}}}}},
+}};
+
+// The game picks its texts from the Xbox 360's language and country. These are the languages of its string tables
+// (media/stringtables). Without a choice the console's system language counts (fh2_system_language.h).
+inline constexpr std::array<Row, 1> kProfile = {{
+    {"LANGUAGE",
+     {{{"ENGLISH (US)", {{{"user_language", "1"}, {"user_country", "103"}}}},
+       {"ENGLISH (UK)", {{{"user_language", "1"}, {"user_country", "35"}}}},
+       {"FRENCH", {{{"user_language", "4"}, {"user_country", "34"}}}},
+       {"GERMAN", {{{"user_language", "3"}, {"user_country", "24"}}}},
+       {"ITALIAN", {{{"user_language", "6"}, {"user_country", "50"}}}},
+       {"SPANISH (SPAIN)", {{{"user_language", "5"}, {"user_country", "31"}}}},
+       {"SPANISH (MEXICO)", {{{"user_language", "5"}, {"user_country", "71"}}}},
+       {"PORTUGUESE (BRAZIL)", {{{"user_language", "9"}, {"user_country", "13"}}}},
+       {"POLISH", {{{"user_language", "11"}, {"user_country", "82"}}}},
+       {"RUSSIAN", {{{"user_language", "12"}, {"user_country", "88"}}}},
+       {"JAPANESE", {{{"user_language", "2"}, {"user_country", "53"}}}},
+       {"CHINESE (TRADITIONAL)", {{{"user_language", "8"}, {"user_country", "101"}}}}}}},
 }};
 
 }  // namespace fh2::menu

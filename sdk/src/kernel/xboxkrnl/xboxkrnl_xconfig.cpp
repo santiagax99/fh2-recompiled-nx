@@ -28,6 +28,9 @@ X_STATUS xeExGetXConfigSetting(uint16_t category, uint16_t setting, void* buffer
                                uint16_t buffer_size, uint16_t* required_size) {
   uint16_t setting_size = 0;
   alignas(uint32_t) uint8_t value[4];
+  // The values at the start: a change in a settings menu waits for the restart, or the game mixes two languages.
+  static const uint32_t language = REXCVAR_GET(user_language);
+  static const uint8_t country = static_cast<uint8_t>(REXCVAR_GET(user_country));
 
   // TODO(benvanik): have real structs here that just get copied from.
   // https://free60project.github.io/wiki/XConfig.html
@@ -61,7 +64,7 @@ X_STATUS xeExGetXConfigSetting(uint16_t category, uint16_t setting, void* buffer
           break;
         case 0x0009:  // XCONFIG_USER_LANGUAGE
           setting_size = 4;
-          memory::store_and_swap<uint32_t>(value, REXCVAR_GET(user_language));
+          memory::store_and_swap<uint32_t>(value, language);
           break;
         case 0x000A:  // XCONFIG_USER_VIDEO_FLAGS
           setting_size = 4;
@@ -77,7 +80,7 @@ X_STATUS xeExGetXConfigSetting(uint16_t category, uint16_t setting, void* buffer
           break;
         case 0x000E:  // XCONFIG_USER_COUNTRY
           setting_size = 1;
-          value[0] = static_cast<uint8_t>(REXCVAR_GET(user_country));
+          value[0] = country;
           break;
         case 0x0019:  // XCONFIG_USER_PC_FLAGS
           setting_size = 1;

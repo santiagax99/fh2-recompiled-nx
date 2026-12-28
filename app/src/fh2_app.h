@@ -20,6 +20,7 @@
 
 #if REX_PLATFORM_SWITCH
 #include "fh2_switch_relojes.h"
+#include "fh2_system_language.h"
 #endif
 
 #if defined(FH2_DEKO3D)
@@ -47,7 +48,9 @@ class Fh2App : public rex::ReXApp {
   }
 
   // Override virtual hooks for customization:
-  // void OnPostInitLogging() override {}
+#if REX_PLATFORM_SWITCH
+  void OnPostInitLogging() override { fh2::FollowSystemLanguage(); }
+#endif
   void OnPreSetup(rex::RuntimeConfig& config) override {
     // The game needs the console's cache partition: after the first race it creates
     // cache:\replay_stream (rewind / replays), and without the partition it hangs on the loading

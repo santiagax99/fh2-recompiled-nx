@@ -28,7 +28,8 @@
 #include <rex/system/xthread.h>
 #include <rex/system/xtypes.h>
 
-REXCVAR_DEFINE_UINT32(user_language, 1, "Kernel", "User's language ID");
+REXCVAR_DEFINE_UINT32(user_language, 1, "Kernel", "User's language ID")
+    .lifecycle(rex::cvar::Lifecycle::kRequiresRestart);
 REXCVAR_DEFINE_STRING(user_gamertag, "", "Kernel",
                       "Gamertag the game shows (up to 15 characters). Empty uses the profile name; the "
                       "profile name stays the save folder, so changing this keeps the saves");

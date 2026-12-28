@@ -21,7 +21,8 @@
 #include <rex/system/xthread.h>
 #include <rex/system/xtypes.h>
 
-REXCVAR_DEFINE_UINT32(user_country, 103, "Kernel", "User's country ID");
+REXCVAR_DEFINE_UINT32(user_country, 103, "Kernel", "User's country ID")
+    .lifecycle(rex::cvar::Lifecycle::kRequiresRestart);
 
 // TODO(gibbed): put these forward decls in a header somewhere.
 
@@ -187,7 +188,8 @@ uint8_t xeXamGetLocaleFromCountry(uint8_t id) {
 
 uint8_t xeXamGetLocaleEx(uint8_t max_country_id, uint8_t max_locale_id) {
   // TODO(gibbed): rework when XConfig is cleanly implemented.
-  uint8_t country_id = static_cast<uint8_t>(REXCVAR_GET(user_country));
+  // The value at the start: a change in a settings menu waits for the restart, or the game mixes two languages.
+  static const uint8_t country_id = static_cast<uint8_t>(REXCVAR_GET(user_country));
   /*if (XSUCCEEDED(xboxkrnl::xeExGetXConfigSetting(
           3, 14, &country_id, sizeof(country_id), nullptr))) {*/
   if (country_id <= max_country_id) {

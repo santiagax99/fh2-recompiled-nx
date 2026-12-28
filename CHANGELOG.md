@@ -3,6 +3,13 @@
 Changes for players and developers, newest first. "Tested on the console" means that a person played with the change on a
 Switch. The other changes are only tested on Linux.
 
+## Unreleased
+
+- The game starts in the system language of the console, or in US English when the game does not have that language. The
+  settings menu has a new page PROFILE with the row LANGUAGE and 12 choices. A choice needs a restart. This follows FH1-nx.
+  - If your `fh2.toml` has the line `user_language = 1` from 0.1.0, that line counts as a choice. Remove it to get the
+    language of the console.
+
 ## 0.1.0 (2026-12-28)
 
 The first release. It is a test version.

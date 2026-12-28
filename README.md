@@ -84,8 +84,8 @@ Your saves are in `sdmc:/switch/fh2/fh2/`. Do not delete that folder. Make a cop
 
 ## Settings
 
-Press L + R + Minus in the game for the settings menu. It changes the resolution, the detail, the picture and an experimental
-weather, and it saves into `fh2.toml`.
+Press L + R + Minus in the game for the settings menu. It changes the resolution, the detail, the picture, the language
+and an experimental weather, and it saves into `fh2.toml`.
 
 `fh2.toml` next to the program lists the settings and says what each one does. The program reads it at start. The settings
 that you probably want:
@@ -93,7 +93,7 @@ that you probably want:
 | Setting | What it does |
 |---|---|
 | `nfsmw_renderizador` | must be `"nativo"`, or the game shows no picture |
-| `user_language` | the language of the game: 1 English, 4 French, 5 Spanish, 9 Portuguese, 12 Russian and others |
+| `user_language`, `user_country` | the language of the game. Without them it is the system language of the console. Choose it in the settings menu: PROFILE, LANGUAGE. It needs a restart. |
 | `fh1_dk_dr_min` | the lowest scale of the dynamic resolution. 1.0 is 720p. The template uses 0.9. |
 | `fh1_upscale` | how the picture is scaled: `"fsr_lite"`, `"fsr_full"`, `"sharpen"`, `"bilinear"` or `"nearest"` |
 | `fh2_mundo_objetos`, `_multidao`, `_reflexos`, `_grama`, `_sombras` | the detail of objects, crowd, reflections, grass and shadows. 1.0 is the Xbox 360. |

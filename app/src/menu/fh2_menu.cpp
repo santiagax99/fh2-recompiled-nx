@@ -73,7 +73,8 @@ Menu::Menu(rex::Runtime& runtime, rex::ui::Window& window, rex::ui::ImmediateDra
       game_data_root_(std::move(game_data_root)),
       config_path_(std::move(config_path)) {
   for (std::span<const Row> rows : {std::span<const Row>(kWeather), std::span<const Row>(kPerformance),
-                                    std::span<const Row>(kPicture), std::span<const Row>(kControls)}) {
+                                    std::span<const Row>(kPicture), std::span<const Row>(kControls),
+                                    std::span<const Row>(kProfile)}) {
     for (const Row& row : rows) {
       for (const Option& option : row.options) {
         for (const Setting& s : option.settings) {
@@ -127,7 +128,8 @@ void Menu::Toggle() {
 std::unique_ptr<MenuScreen> Menu::Root() {
   std::vector<MenuRow> rows;
   const std::pair<const char*, std::span<const Row>> pages[] = {
-      {"WEATHER", kWeather}, {"PERFORMANCE", kPerformance}, {"PICTURE", kPicture}, {"CONTROLS", kControls}};
+      {"WEATHER", kWeather}, {"PERFORMANCE", kPerformance}, {"PICTURE", kPicture}, {"CONTROLS", kControls},
+      {"PROFILE", kProfile}};
   for (const auto& [title, contents] : pages) {
     MenuRow row;
     row.label = title;
