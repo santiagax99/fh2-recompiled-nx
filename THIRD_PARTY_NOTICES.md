@@ -67,7 +67,8 @@ ReXGlue SDK v0.10.0.
 
 ### Linked into the Switch program
 
-The NRO is one static program. It also contains these parts. They are not in this repository, and
+The NRO is one static program. The zip of a release has the license texts of its libraries in the folder `licenses`. The
+program also contains these parts. They are not in this repository, and
 [docs/switch.md](docs/switch.md) says where to get them.
 
 | Part | License |

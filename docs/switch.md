@@ -93,8 +93,8 @@ the program changes nothing unless `fh2_switch_clock_force` is on.
 A release is one zip with the NRO, the settings template, the license and the notices. It holds no game files, no shaders
 and no converted sound.
 
-1. Raise `VERSION` in `rexglue_switch_add_nro` in `app/CMakeLists.txt`, commit, and tag the commit. The GPL asks for the
-   source of exactly this build.
+1. Raise `VERSION` in `rexglue_switch_add_nro` in `app/CMakeLists.txt`, commit, and tag the commit as `nx-v<version>`.
+   Tags without `nx-` belong to the upstream project. The GPL asks for the source of exactly this build.
 2. Build the NRO from that commit, with a profile if you have one.
 3. Test the NRO on a console with the template settings.
 4. Make the zip in the same tree:

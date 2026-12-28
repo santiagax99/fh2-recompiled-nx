@@ -19,6 +19,20 @@ CONTENTS = {
     "fh2/fh2.toml": "config/switch/fh2.toml",
     "fh2/LICENSE.txt": "LICENSE",
     "fh2/THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md",
+    # FH1-nx's additional terms ask for these two in every copy.
+    "fh2/licenses/FH1-nx/NOTICE.md": "app/deko3d/NOTICE.md",
+    "fh2/licenses/FH1-nx/README.md": "app/deko3d/README.md",
+    "fh2/licenses/pinyon-shift.txt": "app/src/menu/ui/hostui/LICENSE",
+    "fh2/licenses/uam.txt": "app/deko3d/thirdparty/uam/LICENSE",
+    "fh2/licenses/lsfg-deko3d.txt": "app/deko3d/thirdparty/lsfg-deko3d/LICENSE",
+    "fh2/licenses/smaa.txt": "app/deko3d/thirdparty/smaa/LICENSE.txt",
+    "fh2/licenses/rexglue-sdk.txt": "sdk/LICENSE",
+    # The libraries of the SDK (tools/fetch_thirdparty.py).
+    **{f"fh2/licenses/{path.split('/')[0]}.txt": f"sdk/thirdparty/{path}" for path in (
+        "FFmpeg/COPYING.LGPLv2.1", "aes_128/LICENSE", "cli11/LICENSE", "fmt/LICENSE", "glslang/LICENSE.txt",
+        "imgui/LICENSE.txt", "libmspack/libmspack/COPYING.LIB", "o1heap/LICENSE", "simde/COPYING", "spdlog/LICENSE",
+        "spirv-headers/LICENSE", "spirv-tools/LICENSE", "tomlplusplus/LICENSE", "utfcpp/LICENSE",
+        "vulkan-headers/LICENSE.md", "vulkan-memory-allocator/LICENSE.txt", "xxHash/LICENSE")},
 }
 
 

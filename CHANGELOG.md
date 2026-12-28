@@ -3,7 +3,9 @@
 Changes for players and developers, newest first. "Tested on the console" means that a person played with the change on a
 Switch. The other changes are only tested on Linux.
 
-## Not released
+## 0.1.0
+
+The first release. It is a test version.
 
 - The Switch version draws with deko3d and not with Vulkan. The renderer is from FH1-nx. The Vulkan form for the Switch and
   the Mesa driver are gone. The program needs new shader files next to it. See [docs/deko3d.md](docs/deko3d.md).
