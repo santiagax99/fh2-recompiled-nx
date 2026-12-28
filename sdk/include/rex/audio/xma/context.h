@@ -13,8 +13,9 @@
 
 #include <array>
 #include <atomic>
-#include <chrono>
+#include <cstdint>
 #include <mutex>
+#include <span>
 
 #include <rex/kernel.h>
 #include <rex/memory.h>
@@ -187,6 +188,31 @@ struct XMA_CONTEXT_DATA {
 };
 static_assert_size(XMA_CONTEXT_DATA, 64);
 
+// Port 775 of renut_nx_ultimate_base (from edge_of_time_nx's xma_fields.h, BSD 3-Clause): sets the bits 'mask' of one
+// word of a context with one atomic update, as the console's calls do. The game and the decoder share these words; a
+// whole-context store undid what the other side changed meanwhile.
+inline void UpdateContextWord(void* context_be, size_t index, uint32_t mask, uint32_t value) {
+  if (!mask) {
+    return;
+  }
+#if REX_PLATFORM_ANDROID
+  uint32_t* const word = static_cast<uint32_t*>(context_be) + index;
+  uint32_t old_be = __atomic_load_n(word, __ATOMIC_RELAXED);
+  uint32_t new_be;
+  do {
+    new_be = rex::byte_swap((rex::byte_swap(old_be) & ~mask) | (value & mask));
+  } while (!__atomic_compare_exchange_n(word, &old_be, new_be, true, __ATOMIC_RELEASE, __ATOMIC_RELAXED));
+#else
+  std::atomic_ref<uint32_t> word(static_cast<uint32_t*>(context_be)[index]);
+  uint32_t old_be = word.load(std::memory_order_relaxed);
+  uint32_t new_be;
+  do {
+    new_be = rex::byte_swap((rex::byte_swap(old_be) & ~mask) | (value & mask));
+  } while (!word.compare_exchange_weak(old_be, new_be, std::memory_order_release,
+                                       std::memory_order_relaxed));
+#endif
+}
+
 #pragma pack(push, 1)
 // XMA2WAVEFORMATEX
 struct Xma2ExtraData {
@@ -199,11 +225,107 @@ struct kPacketInfo {
   uint8_t frame_count_ = 0;
   uint8_t current_frame_ = 0;
   uint32_t current_frame_size_ = 0;
+  // First frame starting at or after the requested offset (xenia-edge
+  // 5dd1cdbbf5): the requested offset itself when it is a frame boundary.
+  uint32_t current_frame_offset_ = 0;
 
   bool isLastFrameInPacket() const {
     return frame_count_ == 0 || current_frame_ == frame_count_ - 1;
   }
 };
+
+enum class XmaPacketStatus : uint8_t {
+  kValid,
+  kInvalidContext,
+  kBufferInvalid,
+  kNullAddress,
+  kPacketOutOfRange,
+  kBuffersExhausted,
+};
+
+struct XmaPacketHandle {
+  uint32_t buffer_index = 0;
+  uint32_t packet_index = 0;
+  XmaPacketStatus status = XmaPacketStatus::kInvalidContext;
+
+  bool valid() const { return status == XmaPacketStatus::kValid; }
+};
+
+enum class XmaPayloadStatus : uint8_t {
+  kValid,
+  kInvalidFrameOffset,
+  kZeroLength,
+  kInvalidFrameSize,
+  kCapacityExceeded,
+  kPacketUnavailable,
+};
+
+struct AssembledXmaPayload {
+  uint32_t valid_bits = 0;
+  uint32_t packet_count = 0;
+  XmaPayloadStatus status = XmaPayloadStatus::kInvalidFrameOffset;
+  XmaPacketHandle failed_packet;
+
+  bool valid() const { return status == XmaPayloadStatus::kValid; }
+};
+
+struct XmaStallMetrics {
+  uint32_t consecutive_no_space_stalls = 0;
+  uint32_t consecutive_no_progress_stalls = 0;
+  uint64_t total_no_space_stalls = 0;
+  uint64_t total_no_progress_stalls = 0;
+  uint64_t total_recoveries = 0;
+  uint32_t last_progress_input_offset = 0;
+  uint8_t last_progress_output_read_offset = 0;
+  uint8_t last_progress_output_write_offset = 0;
+};
+
+struct XmaNoSpaceObservation {
+  uint32_t input_offset = 0;
+  int32_t remaining_blocks = 0;
+  int32_t required_blocks = 0;
+  uint8_t current_buffer = 0;
+  uint8_t output_read_offset = 0;
+  uint8_t output_write_offset = 0;
+  bool input_buffer_0_valid = false;
+  bool input_buffer_1_valid = false;
+
+  bool Matches(const XmaNoSpaceObservation& other) const;
+};
+
+struct XmaNoSpaceObservationResult {
+  bool repeated = false;
+  bool log_recovery = false;
+};
+
+// State-only helper so the bounded reporting cadence and recovery semantics
+// can be tested without an FFmpeg decoder or guest-memory fixture.
+class XmaStallTracker {
+ public:
+  static constexpr uint32_t kNoSpaceConfirmationObservations = 8;
+  static bool ShouldLogSummary(uint64_t total_count);
+
+  XmaNoSpaceObservationResult ObserveNoSpace(const XmaNoSpaceObservation& observation);
+  bool NoteNoSpaceStall();
+  bool NoteNoProgressStall();
+  bool NoteProgress(uint32_t input_offset, uint8_t output_read_offset, uint8_t output_write_offset);
+  void Reset(uint32_t initial_input_offset);
+
+  const XmaStallMetrics& metrics() const { return metrics_; }
+
+ private:
+  XmaStallMetrics metrics_;
+  XmaNoSpaceObservation no_space_observation_;
+  uint32_t no_space_observation_count_ = 0;
+  bool has_no_space_observation_ = false;
+  bool recovery_log_pending_ = false;
+};
+
+// Resolves a logical packet number relative to starting_buffer_index. Packet
+// numbers at or beyond current_buffer_packet_count continue in the alternate
+// guest buffer without losing their index within that buffer.
+XmaPacketHandle ResolvePacket(const XMA_CONTEXT_DATA& data, uint32_t starting_buffer_index,
+                              uint32_t logical_packet_index, uint32_t current_buffer_packet_count);
 
 static constexpr int kIdToSampleRate[4] = {24000, 32000, 44100, 48000};
 
@@ -215,6 +337,8 @@ class XmaContext {
   static const uint32_t kBitsPerFrameHeader = 15;
   static const uint32_t kBytesPerPacketHeader = 4;
   static const uint32_t kBytesPerPacketData = kBytesPerPacket - kBytesPerPacketHeader;
+  static const uint32_t kBitsPerPacketData = kBytesPerPacketData * 8;
+  static const uint32_t kMaxAssembledPackets = 4;
 
   static const uint32_t kBytesPerSample = 2;
   static const uint32_t kSamplesPerFrame = 512;
@@ -226,11 +350,30 @@ class XmaContext {
   static const uint32_t kOutputMaxSizeBytes = 31 * kOutputBytesPerBlock;
   static const uint32_t kMaxFrameSizeinBits = 0x4000 - kBitsPerPacketHeader;
 
+  // The bitstream declares a start padding that the hardware discards. FFmpeg's
+  // xmaframes decoder parses that field and drops it on the floor
+  // (wmaprodec.c decode_frame, "start skip"), emitting the padding as ordinary
+  // output, so its sample numbering runs this far ahead of the numbering the
+  // guest's loop offsets use. Measured at 192 on every wave checked. Left
+  // uncorrected it costs each loop wrap its final 192 samples.
+  static const uint32_t kDecoderStartPadding = 192;
+  static_assert(kDecoderStartPadding < kSamplesPerFrame,
+                "start padding must fit inside one decoded frame");
+
   explicit XmaContext();
   ~XmaContext();
 
   int Setup(uint32_t id, memory::Memory* memory, uint32_t guest_ptr);
   bool Work();
+
+  AssembledXmaPayload AssemblePacketPayloads(XMA_CONTEXT_DATA* data, uint32_t first_logical_packet,
+                                             uint32_t current_input_packet_count,
+                                             uint32_t frame_offset_in_packet,
+                                             uint32_t bits_required,
+                                             std::span<uint8_t> destination);
+  static bool IsValidFrameSize(uint32_t frame_size);
+
+  const XmaStallMetrics& stall_metrics() const { return stall_tracker_.metrics(); }
 
   void Enable();
   bool Block(bool poll);
@@ -251,13 +394,15 @@ class XmaContext {
   void set_is_enabled(bool is_enabled) { is_enabled_.store(is_enabled, std::memory_order_release); }
 
   void SignalWorkDone() {
-    if (work_completion_event_) {
+    if (work_done_waiters_.load(std::memory_order_acquire) != 0 && work_completion_event_) [[unlikely]] {
       work_completion_event_->Set();
     }
   }
   void WaitForWorkDone() {
     if (work_completion_event_) {
+      work_done_waiters_.fetch_add(1, std::memory_order_acq_rel);
       rex::thread::Wait(work_completion_event_.get(), false);
+      work_done_waiters_.fetch_sub(1, std::memory_order_relaxed);
     }
   }
 
@@ -268,16 +413,28 @@ class XmaContext {
   static uint32_t GetCurrentInputBufferSize(XMA_CONTEXT_DATA* data);
 
   kPacketInfo GetPacketInfo(uint8_t* packet, uint32_t frame_offset);
-  uint32_t GetAmountOfBitsToRead(uint32_t remaining_stream_bits, uint32_t frame_size);
+  const uint8_t* GetPacket(XMA_CONTEXT_DATA* data, const XmaPacketHandle& packet_handle);
   const uint8_t* GetNextPacket(XMA_CONTEXT_DATA* data, uint32_t next_packet_index,
-                               uint32_t current_input_packet_count);
+                               uint32_t current_input_packet_count,
+                               XmaPacketHandle* packet_handle = nullptr);
   uint32_t GetNextPacketReadOffset(uint8_t* buffer, uint32_t next_packet_index,
-                                   uint32_t current_input_packet_count);
-  uint8_t* GetCurrentInputBuffer(XMA_CONTEXT_DATA* data);
-  void AdvanceInputPacket(XMA_CONTEXT_DATA* data, uint32_t next_packet_index);
+                                   uint32_t current_input_packet_count,
+                                   uint32_t* resolved_packet_index, bool* packet_found);
+  uint32_t GetNextPacketReadOffset(XMA_CONTEXT_DATA* data, uint32_t next_packet_index,
+                                   uint32_t current_input_packet_count,
+                                   XmaPacketHandle* packet_handle);
+  void WarnPacketResolution(const XmaPacketHandle& packet_handle, uint32_t logical_packet_index);
+  void WarnPayloadAssembly(const AssembledXmaPayload& payload, uint32_t first_logical_packet,
+                           uint32_t frame_offset_in_packet, uint32_t bits_required);
+  void NoteNoSpaceStall(const XMA_CONTEXT_DATA& data, int32_t minimum_subframe_decode_count);
+  void NoteNoProgressStall(const XMA_CONTEXT_DATA& data);
+  void NoteProgress(const XMA_CONTEXT_DATA& data, const memory::RingBuffer& output_rb,
+                    uint32_t previous_input_offset);
+  void ResetStallMetrics();
+  static uint8_t GetOutputPaddingHeadroom(uint8_t requested_padding, int32_t remaining_after_write);
 
   void Decode(XMA_CONTEXT_DATA* data);
-  uint32_t Consume(memory::RingBuffer* output_rb, const XMA_CONTEXT_DATA* data);
+  void Consume(memory::RingBuffer* output_rb, const XMA_CONTEXT_DATA* data);
   void UpdateLoopStatus(XMA_CONTEXT_DATA* data);
   void ClearLocked(XMA_CONTEXT_DATA* data);
   void ResetDecoderState();
@@ -294,16 +451,11 @@ class XmaContext {
 
   memory::Memory* memory_ = nullptr;
   std::unique_ptr<rex::thread::Event> work_completion_event_;
+  std::atomic<uint32_t> work_done_waiters_{0};
 
   uint32_t id_ = 0;
   uint32_t guest_ptr_ = 0;
   std::mutex lock_;
-  // NFSMW: silence watchdog, measurement only (see AnotarProduccion in xma_context.cpp).
-  void AnotarProduccion(bool produjo, uint8_t motivo, const XMA_CONTEXT_DATA& data);
-  std::chrono::steady_clock::time_point silencio_desde_{};
-  bool en_silencio_ = false;
-  uint32_t silencio_pasadas_ = 0;
-  uint8_t silencio_motivo_ = 0;
   std::atomic<bool> is_allocated_ = false;
   std::atomic<bool> is_enabled_ = false;
 
@@ -313,12 +465,17 @@ class XmaContext {
   AVCodecContext* av_context_ = nullptr;
   AVFrame* av_frame_ = nullptr;
 
-  // Packet data buffer (two packets worth for split frame handling)
-  std::array<uint8_t, kBytesPerPacketData * 2> input_buffer_;
-  // First byte contains bit offset information
-  std::array<uint8_t, 1 + 4096> xma_frame_;
+  // Header-free packet payloads assembled for frames spanning guest packets.
+  std::array<uint8_t, kBytesPerPacketData * kMaxAssembledPackets> input_buffer_;
+  // First byte contains bit offset information.
+  // Port 577 (renut-ultimate): 1 + 4097 bytes for max 32,767-bit XMA frame + 64B FFmpeg padding.
+  std::array<uint8_t, 1 + 4097 + 64> xma_frame_;
   // Conversion buffer for up to 2-channel frame
   std::array<uint8_t, kBytesPerFrameChannel * 2> raw_frame_;
+  // Freshly decoded block, before start-padding realignment
+  std::array<uint8_t, kBytesPerFrameChannel * 2> decoded_frame_;
+  // Tail of the previous decoded block, awaiting the next block's padding head
+  std::array<uint8_t, kBytesPerFrameChannel * 2> carry_frame_;
 
   // Output buffer tracking
   int32_t remaining_subframe_blocks_in_output_buffer_ = 0;
@@ -328,6 +485,42 @@ class XmaContext {
   uint8_t loop_frame_output_limit_ = 0;
   bool loop_start_skip_pending_ = false;
 
+  // Start-padding realignment state. Attributes belong to the frame whose
+  // samples are still being assembled, so they land one decode after the frame
+  // they describe.
+  bool carry_valid_ = false;
+  uint8_t pending_output_limit_ = 0;
+  uint8_t pending_start_skip_ = 0;
+
+  // One bit per XmaPacketStatus. Malformed guest input is reported once per
+  // context lifetime rather than once per Work() re-entry.
+  uint32_t packet_warning_mask_ = 0;
+  uint32_t payload_warning_mask_ = 0;
+  XmaStallTracker stall_tracker_;
+
+  // banjo_xma_frame_cache v2 (ported from blur-nx): keyed by (format, previous packet, packet).
+  // Each context keeps its own copy of its previous packet (key compare + M-01 one-frame catch-up).
+  enum class CachePrev : uint8_t { kUnknown, kFresh, kKnown };
+  CachePrev cache_prev_ = CachePrev::kUnknown;
+  bool cache_behind_ = false;
+  uint32_t cache_prev_size_ = 0;
+  uint64_t cache_prev_hash_ = 0;
+  std::array<uint8_t, 1 + 4097 + 64 + 64> cache_prev_packet_;  // xma_frame_ + AV_INPUT_BUFFER_PADDING_SIZE
+  void CacheKeepPrev(const uint8_t* data, uint32_t size, uint64_t hash);
+
+  // M-05 lazy open (ported from blur-nx): track desired format separately from av_context_ so a
+  // sound answered whole by the frame cache never allocates or opens an FFmpeg decoder.
+  int codec_rate_ = 0;
+  int codec_channels_ = 0;
+  bool codec_stale_ = false;
+  bool codec_open_failed_ = false;
+  bool OpenCodec();
+  bool DecodeFrame(int prepared, int sample_rate, bool stereo);
+
+  // Diagnostic (banjo_xma_frame_cache_chain_verify): second codec decoding the full chain.
+  AVCodecContext* chain_context_ = nullptr;
+  AVFrame* chain_frame_ = nullptr;
+  std::array<uint8_t, kBytesPerFrameChannel * 2> chain_raw_;
 };
 
 }  // namespace rex::audio

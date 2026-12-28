@@ -48,10 +48,10 @@ ran at 28 to 30 fps in our newest test. See [Performance](#performance). Known p
    and give it your ISO. It works in the browser and uploads nothing. Extract its `fh2-game-files.zip` into
    `sdmc:/switch/`.
 
-   Or run the preparation tool, which also converts the sound banks to PCM. That saves CPU time in the game:
+   Or run the preparation tool. Without `--no-sound` it also converts the sound banks to PCM, which is optional:
 
    ```sh
-   python3 tools/switch/prepare_game.py /path/to/ForzaHorizon2.iso /path/to/new-folder
+   python3 tools/switch/prepare_game.py /path/to/ForzaHorizon2.iso /path/to/new-folder --no-sound
    ```
 
    Copy `new-folder/fh2` into `sdmc:/switch/` too. The tool sends nothing over the network.
@@ -71,7 +71,7 @@ sdmc:/switch/fh2/
   deko3d_glsl.bin      the shaders for deko3d
   shadercache_dksh.bin compiled shaders (optional, saves time while you play)
   game_root/           your game files
-  overrides/           the sound banks as PCM (optional, saves CPU time)
+  overrides/           the sound banks as PCM (optional)
 ```
 
 ### Updating
@@ -127,8 +127,12 @@ A clock tool set the clocks:
 | Memory | **1600 MHz** | 1331.2 MHz |
 | GPU | 460.8 MHz | 307.2 or 460.8 MHz (a profile of the console's own system, which the program asks for) |
 
-The build used a profile of the game code (PGO), less detail than on the Xbox 360 and the PCM sound banks. Without them the
-game is slower. [docs/deko3d.md](docs/deko3d.md#speed) lists the settings. We have no newer numbers for the other places.
+That build used a profile of the game code (PGO), less detail than on the Xbox 360, extra settings and the PCM sound banks.
+[docs/deko3d.md](docs/deko3d.md#speed) lists them.
+
+A newer build, with the settings template as it is and without PCM banks, drove six minutes in free roam. It ran at 27 to
+30 fps, but the first 20 seconds after the load ran at 21 to 25 fps. The CPU and the GPU had no overclock. We did not
+measure a race with that build.
 
 [docs/performance-history.md](docs/performance-history.md) has the steps and numbers of the older builds, which used Vulkan.
 

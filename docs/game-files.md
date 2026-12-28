@@ -12,7 +12,7 @@ how to make them. This repository and its releases contain none of them. Never s
 | `game_root/` | the files of the disc (2988 files) | 7.3 GB | yes |
 | `deko3d_glsl.bin` | the game's shaders, translated for deko3d ([deko3d.md](deko3d.md#shaders)) | 4 MB | yes |
 | `shadercache_dksh.bin` | the same shaders, compiled | 45 MB | no, but it saves time while you play |
-| `overrides/` | sound banks as PCM | 2.1 GB | no, but they save CPU time |
+| `overrides/` | sound banks as PCM | 2.1 GB | no |
 
 The program makes these files itself:
 
@@ -22,14 +22,15 @@ The program makes these files itself:
 | `cache/` | the shader library, about 6 MB. The first start makes it from your game files. It holds the original shaders of the game, so never share it. |
 | `logs/` | the last 20 logs |
 
-Together they need about 9.5 GB on the SD card.
+Together they need about 9.5 GB on the SD card, or 7.5 GB without the PCM banks.
 
 The folder `$SystemUpdate` of the disc (147 MB) holds an update of the Xbox 360 system. The game does not need it.
 
 ### The sound banks
 
-The disc has 1029 FMOD banks. Most of them hold XMA sound, and the console must decode that while you drive. The PCM
-version of a bank needs no decoder. The other banks (radio music and most voices) are MPEG and stay as they are.
+**You do not have to convert the sound banks.** The disc has 1029 FMOD banks. Most of them hold XMA sound, and the console
+decodes that while you drive. On the console the decoder thread took about 5 % of a CPU core. The PCM version of a bank
+needs no decoder. The other banks (radio music and most voices) are MPEG and stay as they are.
 
 The program looks for a folder `overrides` next to the NRO. A file in it replaces the file with the same path in
 `game_root`. The setting `game_data_overrides` can name another folder.
@@ -76,7 +77,7 @@ except that the shader step downloads its compiler. The result is `new-folder/fh
 | Step | Needs | Time on our server | Option |
 |---|---|---|---|
 | Copy the files, check the edition | Python 3.8 or later | about 10 s | |
-| Sound banks to PCM | `ffmpeg` with the decoder `xma2` | about 5.5 minutes | `--no-sound` leaves it out |
+| Sound banks to PCM, optional | `ffmpeg` with the decoder `xma2` | about 5.5 minutes | `--no-sound` leaves it out |
 | Shader library, for developers | Linux x86-64, this repository, `rexglue` | about 5.5 minutes | `--shaders` adds it |
 
 The server also compiled the program during these measurements. A free computer can be faster.
@@ -112,5 +113,5 @@ We ran the tool only on Linux. The files and the sound steps are plain Python an
 ## The installer page
 
 The [installer page](https://santiagax99.github.io/fh2-nx-installer/) makes `game_root` in the browser from your ISO, and
-uploads nothing. It does not convert the sound banks. The game then plays the original banks, which costs CPU time. Its
+uploads nothing. It does not convert the sound banks, because the game plays the original ones. Its
 source is [fh2-nx-installer](https://github.com/santiagax99/fh2-nx-installer), a modified copy of the installer of FH1-nx.

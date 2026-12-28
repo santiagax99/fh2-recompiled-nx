@@ -6,7 +6,7 @@ add_library(rexaudio OBJECT
     audio_driver.cpp
     audio_system.cpp
     downmix.cpp
-    xma_context.cpp
+    xma/context.cpp
     xma_decoder.cpp
     xma_register_file.cpp
     # NOP backend (always available)

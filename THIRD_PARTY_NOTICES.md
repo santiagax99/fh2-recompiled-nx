@@ -17,6 +17,7 @@ Public License v3.0 (see [LICENSE](LICENSE)).
 | [NFS-CARBON-360-ANDROID-RECOMP](https://github.com/codepdbh/NFS-CARBON-360-ANDROID-RECOMP) | codepdbh | The way the native renderer is built for another game (`NFSC_RECOMP`, game hooks and links) followed by `FH2_RECOMP`, and its NFS Carbon translator changes | GPL-3.0 |
 | [XenosRecomp](https://github.com/hedge-dev/XenosRecomp) | hedge-dev and contributors | The shader translator in `tools/xenos/recomp` | MIT ([tools/xenos/recomp/LICENSE.md](tools/xenos/recomp/LICENSE.md)) |
 | [FH1-nx](https://github.com/KazekiKitten/fh1-nx) | KazekiKitten and the FH1-nx contributors | The deko3d renderer and the weather in `app/deko3d`, the hand-written game functions in `app/src/fh1`, the settings menu in `app/src/menu` and steps of the code generator in `tools`, from commit `d4ba17e`, modified. FH2 Recompiled NX is not an official FH1-nx release. Its credits are in [app/deko3d/README.md](app/deko3d/README.md). | GPL-3.0 with additional terms ([app/deko3d/NOTICE.md](app/deko3d/NOTICE.md)) |
+| [KazekiKitten/shiftglue-sdk](https://github.com/KazekiKitten/shiftglue-sdk), the SDK of FH1-nx, commit `9211ce28` | KazekiKitten and contributors. Its comments name parts from blur-nx, renut_nx_ultimate_base, edge_of_time_nx and xenia-edge. | The XMA sound decoder: `sdk/src/audio/xma/context.cpp`, `sdk/include/rex/audio/xma/context.h` and `codec_pool.h`, the changes to `wmaprodec.c` of FFmpeg, `tools/tests/xma_codec_pool_test.cpp` | BSD-3-Clause ([sdk/LICENSE](sdk/LICENSE)), LGPL-2.1-or-later for `wmaprodec.c` |
 | [XenosRecomp](https://github.com/hedge-dev/XenosRecomp), in the version of [reNut](https://github.com/masterspike52/reNut) and FH1-nx | hedge-dev, masterspike52, KazekiKitten and contributors | The shader translator in `tools/deko3d/xenosrecomp`, modified. Its `thirdparty` folder is not included. | MIT ([tools/deko3d/xenosrecomp/LICENSE.md](tools/deko3d/xenosrecomp/LICENSE.md)) |
 | [NFSMW-Recompiled-Mobile](https://github.com/victorgbd/NFSMW-Recompiled-Mobile) | victorgbd | Performance changes ported to this project: MSAA cap, futex wait for the command ring, FPS counter, launcher menu layout | GPL-3.0 |
 | [ShiftGlue SDK](https://github.com/arcanite24/shiftglue-sdk), the ReXGlue SDK fork of [Pinyon Shift](https://github.com/arcanite24/pinyon-shift) | arcanite24 and the Pinyon Shift contributors | The HDR output of the presenter (`present_hdr` in `sdk/src/ui/vulkan/vulkan_presenter.cpp`, `sdk/src/ui/shaders/hdr_output.ps.glsl`) | BSD-3-Clause |
@@ -86,6 +87,8 @@ This project uses these files of the SDK's third-party tree in a modified form; 
 `sdk/thirdparty`:
 
 - `FFmpeg/libavcodec/fft_template.c` and `FFmpeg/libavcodec/mdct_template.c`
+- `FFmpeg/libavcodec/wmaprodec.c`: changed by FH1-nx and added here on 2026-12-28. An open XMA decoder can start again
+  without a new open (`xmaframes_flush`), a table replaces a power function, and the decoder uses its output buffer again
 - `FFmpeg/config.h`, `FFmpeg/config_nfsmw_wmv3.h` and `FFmpeg/config_switch_aarch64.h`: build configuration
   limited to the WMV3 video decoder
 - `ffmpeg-overlay/codec_list.c`: registers the WMV3 decoder

@@ -7,6 +7,9 @@ Switch. The other changes are only tested on Linux.
 
 Not released yet. This will be the first release, as a test version.
 
+- The game needs no PCM sound banks for speed any more. The XMA decoder is now the one of FH1-nx: it keeps decoded sound in
+  memory and opens fewer decoders. On the console the decoder thread took 5 % of a CPU core and not 24 %. Tested on the
+  console: the sound is normal, and a drive in free roam ran at 27 to 30 fps, after 21 to 25 fps in the first 20 seconds.
 - The Switch program collects the original shaders from your own game files at the first start. You do not need
   `fh2_shaders.nfsp` and `fh2_shaders.nfsspv` any more. Tested on the console: it found all 3798 shaders in 2.5 seconds.
   - `prepare_game.py` makes the shader library only with `--shaders`.

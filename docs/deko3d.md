@@ -31,16 +31,25 @@ opponents and clear weather:
 | Start | 28.3 to 30 fps |
 | Later | 30 fps |
 
-These numbers need all of this:
+These numbers are from a build with all of this:
 
 - a build with a PGO profile of the game code ([switch.md](switch.md) says how to record one)
 - the settings of the [template](../config/switch/fh2.toml), with less detail than on the Xbox 360, and also
   `fh2_audio_estereo = true`, `fh2_audio_mezcla_hz = 32000` and `switch_read_ends_watch = true`
 - the sound banks as PCM ([game-files.md](game-files.md))
 
-Without them the game is slower, and we did not measure how much. The measurement is from a build before the program
-collected its shaders itself. Nobody measured the start of a race after that change. At the start of a race the three CPU cores are at 92 to
-100 %. Rain costs about 2 ms of GPU time per frame.
+At the start of a race the three CPU cores are at 92 to 100 %. Rain costs about 2 ms of GPU time per frame.
+
+A newer build has the sound decoder of FH1-nx. A person drove it for six minutes in free roam with the template as it is and
+the original sound banks. The CPU and the GPU had no overclock:
+
+| Part of the drive | Frame rate, average of 10 seconds |
+|---|---|
+| First 20 seconds after the load | 21.2 and 24.5 fps |
+| Later | 27.2 to 30.1 fps |
+
+Nobody measured the start of a race with that build. It also used a PGO profile. Without the profile the game is slower, and
+we did not measure how much.
 
 ## Settings menu
 
