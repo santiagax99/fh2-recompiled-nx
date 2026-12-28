@@ -17,10 +17,12 @@ and the settings menu are modified versions of parts of FH1-nx. This project is 
 ## Status
 
 Work in progress. The game starts, you can drive in free roam and race, with sound, and it saves. A race with all opponents
-ran at 28 to 30 fps in our newest test. See [Performance](#performance). Known problems:
+ran at 28 to 30 fps in a test of an earlier build. See [Performance](#performance). Known problems:
 
 - The cars of the opponents reflect a sky that is too bright. The settings template turns these reflections off.
-- Nobody checked long sessions, the screens after a race, the car dealer, the paint shop, docked mode or online play.
+- The sound can crackle for a moment when all CPU cores are full.
+- Nobody checked long sessions, the films with the new decoder, the screens after a race, the car dealer, the paint shop,
+  docked mode or online play.
 
 [docs/deko3d.md](docs/deko3d.md) has the full list.
 
@@ -42,8 +44,10 @@ ran at 28 to 30 fps in our newest test. See [Performance](#performance). Known p
 
 ## Installing
 
-1. **The program.** Extract `fh2-recompiled-nx-<version>.zip` into `sdmc:/switch/`. If there is no release yet, build it from
-   source.
+1. **The program.** Extract `fh2-recompiled-nx-<version>.zip` from the
+   [releases](https://github.com/santiagax99/fh2-recompiled-nx/releases) into `sdmc:/switch/`. It has the program, the
+   settings and the two translated shader files. If you build from source, make the shader files too
+   ([docs/deko3d.md](docs/deko3d.md#shaders)).
 2. **Your game files.** Open the [installer page](https://santiagax99.github.io/fh2-nx-installer/) in Chrome or Edge on a PC
    and give it your ISO. It works in the browser and uploads nothing. Extract its `fh2-game-files.zip` into
    `sdmc:/switch/`.
@@ -56,9 +60,6 @@ ran at 28 to 30 fps in our newest test. See [Performance](#performance). Known p
 
    Copy `new-folder/fh2` into `sdmc:/switch/` too. The tool sends nothing over the network.
    [docs/game-files.md](docs/game-files.md) says what the tool needs and what it makes.
-3. **The shader files.** `deko3d_glsl.bin` and `shadercache_dksh.bin` must be next to `fh2.nro`. If your zip does not have
-   them, make them with `tools/deko3d/shader_package.sh`. [docs/deko3d.md](docs/deko3d.md#shaders) has the steps. This script
-   is for developers.
 
 The first start also collects the original shaders from your game files. This takes some seconds.
 
@@ -130,8 +131,8 @@ A clock tool set the clocks:
 That build used a profile of the game code (PGO), less detail than on the Xbox 360, extra settings and the PCM sound banks.
 [docs/deko3d.md](docs/deko3d.md#speed) lists them.
 
-A newer build, with the settings template as it is and without PCM banks, drove six minutes in free roam. It ran at 27 to
-30 fps, but the first 20 seconds after the load ran at 21 to 25 fps. The CPU and the GPU had no overclock. We did not
+A newer build without PCM banks, with sound in 5.1 at 48 kHz, drove six minutes in free roam. It ran at 27 to 30 fps, but the
+first 20 seconds after the load ran at 21 to 25 fps. The CPU and the GPU had no overclock. We did not
 measure a race with that build.
 
 [docs/performance-history.md](docs/performance-history.md) has the steps and numbers of the older builds, which used Vulkan.

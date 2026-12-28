@@ -77,6 +77,10 @@ fh2_mundo_sombras = 0.5
 # Faces of the reflection cube that are drawn again in each frame, 1 to 6 (default). Fewer faces are less work.
 fh2_reflexo_faces = 3
 
+# The first read of a memory page that the renderer watches ends the watch. The game thread then uses about 49 % of a CPU
+# core and not 60 % (measured at the normal CPU clock). Off by default.
+switch_read_ends_watch = true
+
 # ---- Game -------------------------------------------------------------------------------------------------------------
 
 # Language, if your copy of the game has it:
@@ -96,13 +100,19 @@ user_language = 1
 # No sound.
 # audio_mute = true
 
-# The game mixes its sound in stereo and not in 5.1. The mixer thread then uses about 36 % of a CPU core and not 52 %
-# (measured at the normal CPU clock). Off by default. Tested on the console in a race.
-# fh2_audio_estereo = true
+# The next three lines and switch_read_ends_watch above keep the sound from crackling when the CPU is full. With them the
+# mixer thread used 14 % of a CPU core and not 46 % (car standing, measured at the normal CPU clock).
+
+# Threads of the game that run before its other threads, as address:priority. They are the thread that makes the sound
+# blocks, the mixer and a second thread of the sound library. Empty by default.
+switch_guest_priority_entries = "831AE928:2C,8309D0B8:3A,82D35AF8:3A"
+
+# The game mixes its sound in stereo and not in 5.1. Off by default.
+fh2_audio_estereo = true
 
 # The rate at which the game mixes its sound: 48000 (default), 32000 or 24000.
-# Lower rates use less CPU. 32000 has no sound above 16 kHz, 24000 has none above 12 kHz. 32000 is tested on the console.
-# fh2_audio_mezcla_hz = 32000
+# Lower rates use less CPU. 32000 has no sound above 16 kHz, 24000 has none above 12 kHz.
+fh2_audio_mezcla_hz = 32000
 
 # Samples in one block of the sound mixer: 256 (default, the game's own size), 512 or 1024.
 # Longer blocks use a little less CPU, but the sound between 2 and 12 kHz was about 2 dB lower on Linux. Not tested.
@@ -130,8 +140,7 @@ user_language = 1
 # Publish the frame rate for console overlays that read it from SaltyNX. On by default.
 # nfsmw_switch_saltynx = true
 
-# ---- Experiments ------------------------------------------------------------------------------------------------------
+# ---- Films ------------------------------------------------------------------------------------------------------------
 
-# The first read of a memory page that the renderer watches ends the watch. The game thread then uses about 49 % of a CPU
-# core and not 60 % (measured at the normal CPU clock). It gave no more fps in a race on the console. Off by default.
-# switch_read_ends_watch = true
+# false: the game's own decoder shows the films. It is slower. Try this if a film has a wrong picture. Default true.
+# fh1_video_wmv3_nativo = false

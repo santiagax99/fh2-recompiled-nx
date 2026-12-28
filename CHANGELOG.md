@@ -3,13 +3,18 @@
 Changes for players and developers, newest first. "Tested on the console" means that a person played with the change on a
 Switch. The other changes are only tested on Linux.
 
-## 0.1.0
+## 0.1.0 (2026-12-28)
 
-Not released yet. This will be the first release, as a test version.
+The first release. It is a test version.
 
+- The sound no longer crackles during loads. Tested on the console. The thread of the game that makes the sound blocks now
+  runs before the loader threads (`switch_guest_priority_entries` in the settings template), and the queue holds 85 ms of
+  sound and not 53 ms. The template also mixes the sound in stereo at 32 kHz, which is less work for the CPU.
+- FFmpeg decodes the films of the game, as in FH1-nx, also those with B frames. The game's own decoder ran some films at 16
+  to 23 fps. The speed and the picture with FFmpeg are not checked yet. `fh1_video_wmv3_nativo = false` is the old way.
 - The game needs no PCM sound banks for speed any more. The XMA decoder is now the one of FH1-nx: it keeps decoded sound in
-  memory and opens fewer decoders. On the console the decoder thread took 5 % of a CPU core and not 24 %. Tested on the
-  console: the sound is normal, and a drive in free roam ran at 27 to 30 fps, after 21 to 25 fps in the first 20 seconds.
+  memory and opens fewer decoders. On the console the decoder thread took 5 % of a CPU core and not 24 %. A drive in free
+  roam ran at 27 to 30 fps, after 21 to 25 fps in the first 20 seconds.
 - The Switch program collects the original shaders from your own game files at the first start. You do not need
   `fh2_shaders.nfsp` and `fh2_shaders.nfsspv` any more. Tested on the console: it found all 3798 shaders in 2.5 seconds.
   - `prepare_game.py` makes the shader library only with `--shaders`.

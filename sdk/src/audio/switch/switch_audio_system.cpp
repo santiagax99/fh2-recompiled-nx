@@ -33,9 +33,9 @@ REXCVAR_DEFINE_BOOL(audio_switch_bomba, true, "Audio",
                     "MarathonRecomp-NX) en vez de 4 seguidas al consumir cada bufer de audout, que "
                     "dejaban sin paquete a la voz del servidor de audio del juego (audio robotico); "
                     "se lee al abrir el audio");
-REXCVAR_DEFINE_INT32(audio_switch_tramas_en_cola, 10, "Audio",
+REXCVAR_DEFINE_INT32(audio_switch_tramas_en_cola, 16, "Audio",
                      "Con audio_switch_bomba: tramas del juego que se mantienen en cola antes de audout "
-                     "(colchon; 10 = 53 ms, 6 hasta la build 105). Mas cola deja esperar al juego sin cortar la "
+                     "(colchon; 16 = 85 ms, 10 hasta la build dk38). Mas cola deja esperar al juego sin cortar la "
                      "salida, a cambio de latencia: nfsmw_audio_esperar_servidor_ms espera hasta 30 ms; se lee "
                      "al abrir el audio");
 
@@ -60,11 +60,10 @@ constexpr size_t kOutputThreadStack = 0x10000;
 // Bounded so the thread notices shutdown even if the device stops releasing.
 constexpr u64 kWaitTimeoutNs = 100'000'000;
 // audio_switch_bomba: one frame (256 samples) every 5.333 ms with absolute deadlines. With this many
-// frames queued or fewer, another one is requested on each tick, and below the minimum one more is
+// frames queued or fewer, another one is requested on each tick, and with fewer one more is
 // requested to catch up (the system clock and the audio clock do not match exactly).
 constexpr u64 kPumpIntervalNs = 1'000'000'000ull * SwitchAudioDriver::kChannelSamples / 48000;
 constexpr size_t kTargetQueuedFrames = 6;
-constexpr size_t kMinQueuedFrames = 2;
 
 // The title's ambient sounds (from FH1-nx's SDK): a few loops (RexSwitchSetAmbientLoop) and one that plays once
 // (RexSwitchPlayAmbientOnce). 48 kHz stereo floats that live as long as the program.
@@ -413,8 +412,10 @@ void SwitchAudioSystem::PumpTick() {
     if (queued <= output_->tramas_en_cola) {
       driver->RequestFrame();
     }
-    if (queued < kMinQueuedFrames) {
-      driver->RequestFrame();  // the queue has emptied: one more to catch up
+    if (queued < output_->tramas_en_cola) {
+      // One request a tick only keeps the level. Requests get lost (a late tick, a full semaphore), so below the
+      // target a second one fills the queue again.
+      driver->RequestFrame();
     }
   }
 }

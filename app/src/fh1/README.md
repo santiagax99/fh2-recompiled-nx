@@ -21,6 +21,9 @@ The other files are FH1-nx's, with these changes (marked `FH2_RECOMP` in the cod
 - `fh1_marco_nativo.*`: two functions without an exact twin are off.
 - `fh1_fisica_nativo.*`: six functions without an exact twin are off. The slower physics for AI cars is off.
 - `fh1_fisica_nativo2.*`: FH2 has the wheel record of FH1's Title Update 4 (`FH1_WHEEL_RECORD_1040`).
+- `fh1_video_nativo.cpp` and `fh1_video_wmv3.*` (commit `b2f0a1b`, first from nfsmw-nx): the movies through FFmpeg, on the
+  Switch only. The CPU boost and the diagnostic file reader are left out. The name of the movie comes from the SDK. B frames
+  are added: 17 of FH2's 19 movies have them.
 
 Settings (read at the start, 1 = native, 0 = translated code):
 
@@ -34,6 +37,7 @@ Settings (read at the start, 1 = native, 0 = translated code):
 - `fh1_nativo_streamer_purga`: the streamer's list walks.
 - `fh1_nativo_fisica`: physics matrices and box planes. The first 512 calls also run the game's code and compare.
 - `fh1_nativo_fisica2`: atan2, tyre forces, wheel contacts, time of day.
+- `fh1_video_wmv3_nativo`: the movies. `fh1_video_wmv3_comparar` runs both decoders and compares them.
 
 `fh1_cull_nativo`, `fh1_marco_nativo`, `fh1_fisica_nativo` and `fh1_fisica_nativo2` use ARM instructions. A build for
 another processor leaves them out and runs the translated functions.

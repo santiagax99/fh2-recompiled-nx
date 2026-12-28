@@ -34,14 +34,13 @@ opponents and clear weather:
 These numbers are from a build with all of this:
 
 - a build with a PGO profile of the game code ([switch.md](switch.md) says how to record one)
-- the settings of the [template](../config/switch/fh2.toml), with less detail than on the Xbox 360, and also
-  `fh2_audio_estereo = true`, `fh2_audio_mezcla_hz = 32000` and `switch_read_ends_watch = true`
+- settings like those of the [template](../config/switch/fh2.toml), with less detail than on the Xbox 360
 - the sound banks as PCM ([game-files.md](game-files.md))
 
 At the start of a race the three CPU cores are at 92 to 100 %. Rain costs about 2 ms of GPU time per frame.
 
-A newer build has the sound decoder of FH1-nx. A person drove it for six minutes in free roam with the template as it is and
-the original sound banks. The CPU and the GPU had no overclock:
+A newer build has the sound decoder of FH1-nx. A person drove it for six minutes in free roam with the original sound banks
+and sound in 5.1 at 48 kHz. The CPU and the GPU had no overclock:
 
 | Part of the drive | Frame rate, average of 10 seconds |
 |---|---|
