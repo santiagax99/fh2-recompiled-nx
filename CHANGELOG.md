@@ -20,7 +20,7 @@ Switch. The other changes are only tested on Linux.
   - The motion blur is off by default (`fh2_motion_blur`). It also smeared the cabin and the mirrors.
   - Option: no reflections on the cars of the opponents (`fh2_opponent_reflections`). Tested on the console.
   - The copies of the reflection levels go to the right place. They went over the levels of other faces, and the paint of
-    your car flickered. Nobody confirmed on the console yet that the flicker is gone.
+    your car flickered. The flicker on the roof is gone. Tested on the console.
   - Experimental, off by default: weather (`fh2_weather`). Overcast and rain worked on the console. The others are not
     finished.
   - Option: the game mixes its sound at 32 or 24 kHz and not at 48 kHz (`fh2_audio_mezcla_hz`). This is less work for the
@@ -30,7 +30,7 @@ Switch. The other changes are only tested on Linux.
   - The renderer draws each headlight only on the part of the screen that it can reach. Ran on the console.
   - The settings template turns the reflections on the cars on. Ran on the console.
   - The reflections at the edge of your car flicker less: `fh2_reflexo_faces` is 3 in the template and not 2. Tested on the
-    console. Some flicker stayed.
+    console. Some flicker stayed until the change of the copies above.
   - Race intro: the blurred background is no longer black. Tested on the console.
 - Achievement messages show Russian letters on the Switch. Before, each letter was a "?". The program now takes the letters
   that its own font lacks from the system font of the console. This also covers Polish and Greek letters. Russian is

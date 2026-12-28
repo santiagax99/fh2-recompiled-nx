@@ -15,8 +15,6 @@ renderer.
 
 Known problems:
 
-- The reflections at the edge of your car flickered in some places. A copy to the wrong place caused it, and this branch
-  corrects that. Nobody confirmed on the console yet that the flicker is gone.
 - The cars of the opponents reflect a sky that is too bright, also in the evening. The template turns these reflections off
   (`fh2_opponent_reflections = false`).
 - The motion blur also smears the cabin and the mirrors in the cockpit view. It is off by default (`fh2_motion_blur`).
