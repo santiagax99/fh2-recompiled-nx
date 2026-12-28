@@ -72,14 +72,12 @@ The NRO is one static program. It also contains these parts. They are not in thi
 
 | Part | License |
 |---|---|
-| [Mesa](https://mesa3d.org) (the NVK Vulkan driver and the NAK compiler), from [danfromtico/mesa-switch](https://github.com/danfromtico/mesa-switch), with the patch of [masseffect-nx](https://github.com/nebadasSwifty/masseffect-nx) and the patches in `tools/switch/mesa/` | MIT and others (see Mesa's `docs/license.rst`) |
-| The Rust standard library, inside Mesa's Rust code | MIT or Apache-2.0 |
+| [deko3d](https://github.com/devkitPro/deko3d) by fincs | zlib |
 | [libnx](https://github.com/switchbrew/libnx) | ISC |
 | [newlib](https://sourceware.org/newlib/) and the runtime of devkitA64 | BSD and others |
 | The GCC runtime libraries (libgcc, libstdc++) | GPL-3.0 with the GCC Runtime Library Exception |
 | [zlib](https://zlib.net) | zlib |
 | [Zstandard](https://github.com/facebook/zstd) | BSD-3-Clause |
-| [Expat](https://libexpat.github.io) | MIT |
 
 ### FFmpeg and libmspack (LGPL)
 

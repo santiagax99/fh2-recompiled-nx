@@ -5,11 +5,13 @@ Switch. The other changes are only tested on Linux.
 
 ## Not released
 
-- Only in the branch `deko3d`, work in progress: a renderer for the Switch that uses deko3d and not Vulkan, from FH1-nx.
-  It needs shader files of its own. See [docs/deko3d.md](docs/deko3d.md).
+- The Switch version draws with deko3d and not with Vulkan. The renderer is from FH1-nx. The Vulkan form for the Switch and
+  the Mesa driver are gone. The program needs new shader files next to it. See [docs/deko3d.md](docs/deko3d.md).
+  - `build_switch.sh` needs no Vulkan driver any more. `FH2_SWITCH_NVK_SDK` has no effect.
+  - Eleven settings of the old template have no effect with deko3d, so the template does not list them any more. Among them are
+    `fh2_nativo_escala` and `present_effect`. Use `fh1_dk_dr_min` and `fh1_upscale`.
   - Faster: a race with all opponents starts at 28.3 to 30 fps and then runs at 30 fps, with the CPU at 1020 MHz. This needs
-    a PGO profile, less detail and the PCM sound banks. A person played the build with these changes on the console. The
-    Vulkan form of this branch has the same game code, but nobody ran it on the console.
+    a PGO profile, less detail and the PCM sound banks. A person played the build with these changes on the console.
     - 11 files of hand-written code from FH1-nx replace functions of the game: sound mixer, Direct3D, visibility tests and
       physics (`app/src/fh1`, settings `fh1_nativo_*`).
     - The code generator makes shorter code, and `tools/codegen.sh` runs eight new steps. Build `rexglue` again and run it.

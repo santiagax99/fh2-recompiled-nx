@@ -3,34 +3,28 @@
 A native Nintendo Switch port of Forza Horizon 2 (Xbox 360), made by static recompilation.
 
 It is not an emulator. A code generator translates the PowerPC code of the game to C++ on a PC, and a compiler builds that
-for the Switch. A native renderer reads the game's GPU commands and draws them with Vulkan (Mesa's NVK driver, linked
-into the program).
+for the Switch. A native renderer reads the game's GPU commands and draws them with deko3d, the low-level graphics library
+of devkitPro.
 
 This project is a fork of [FH2 Recompiled](https://github.com/Gabrick75/fh2-recompiled) by Gabrick75, which runs the game on
 Android and Linux. Its Switch build started in [antoxa2584x's fork](https://github.com/antoxa2584x/fh2-recompiled-sw).
 The Android and Linux versions are still in this repository. [README.upstream.md](README.upstream.md)
 ([Português](README.pt-BR.md)) describes them.
 
-## This branch: the deko3d renderer
-
-Based on FH1-nx (https://github.com/KazekiKitten/fh1-nx), licensed under the GNU GPL v3.
-
-The branch `deko3d` adds a second renderer for the Switch, which draws with deko3d and not with Vulkan. It is work in
-progress. The renderer is a modified version of the one in FH1-nx. This project is not an official FH1-nx release.
-[docs/deko3d.md](docs/deko3d.md) has the state, the known problems and the build steps.
-
-The rest of this page describes the Vulkan form, as in the branch `main`.
+Based on FH1-nx (https://github.com/KazekiKitten/fh1-nx), licensed under the GNU GPL v3. The renderer, some of the game code
+and the settings menu are modified versions of parts of FH1-nx. This project is not an official FH1-nx release.
 
 ## Status
 
-Work in progress. The game starts, you can drive in free roam and race, with sound, and it saves. Known problems:
+Work in progress. The game starts, you can drive in free roam and race, with sound, and it saves. A race with all opponents
+ran at 28 to 30 fps in our newest test. See [Performance](#performance). Known problems:
 
-- It does not hold 30 fps everywhere, not even with an overclock. With the CPU at 1785 MHz, less detail and 75 % resolution,
-  country roads run at 28 to 30 fps, the festival at 22 to 26 fps and the start of a race at about 24 fps. A newer build
-  drove a race at 28.3 fps on average with the CPU at 1020 MHz. See [Performance](#performance).
-- A race has single frames of 60 to 75 ms. You see them as short stutters. The cause is not known.
-- Four of the game's shaders do not translate. The native renderer still has image errors in some places.
-- Nobody checked long sessions, night, rain, smoke, docked mode or online play.
+- The cars of the opponents reflect a sky that is too bright. The settings template turns these reflections off.
+- Four of the game's shaders do not translate.
+- Nobody checked long sessions, the screens after a race, the car dealer, the paint shop, docked mode or online play.
+- The three shader files for deko3d need tools that you must build yourself.
+
+[docs/deko3d.md](docs/deko3d.md) has the full list.
 
 > [!WARNING]
 > **Official source:** this repository only. FH2 Recompiled NX is free and never comes with the game's files. If you paid for
@@ -46,7 +40,7 @@ Work in progress. The game starts, you can drive in free roam and race, with sou
 - **A start with title takeover.** Hold R while you start any game, then choose FH2 Recompiled in the homebrew menu. Album
   (applet) mode does not have enough memory.
 - **About 9.5 GB free** on the SD card.
-- **A Linux PC** for the shader library. The program does not include it, because it is made from the game's own files.
+- **A Linux PC** for the shader files. The program does not include them, because they are made from the game's own files.
 
 ## Installing
 
@@ -60,6 +54,8 @@ Work in progress. The game starts, you can drive in free roam and race, with sou
 
    Copy `new-folder/fh2` into `sdmc:/switch/` too. The tool sends nothing over the network.
    [docs/game-files.md](docs/game-files.md) says what the tool needs and what it makes.
+3. **The shader files for deko3d.** Make them with `tools/deko3d/shader_package.sh` and copy them next to `fh2.nro`.
+   [docs/deko3d.md](docs/deko3d.md#shaders) has the steps. This script is for developers.
 
 At the end you have:
 
@@ -67,7 +63,10 @@ At the end you have:
 sdmc:/switch/fh2/
   fh2.nro              the program
   fh2.toml             the settings
-  fh2_shaders.nfsp     the game's shaders, translated for the native renderer
+  fh2_shaders.nfsp     the shader library
+  fh2_shaders.nfsspv   the table of the shaders for deko3d
+  deko3d_glsl.bin      the shaders for deko3d
+  shadercache_dksh.bin compiled shaders (optional, saves time while you play)
   game_root/           your game files
   overrides/           the sound banks as PCM (optional, saves CPU time)
 ```
@@ -75,23 +74,26 @@ sdmc:/switch/fh2/
 ### Updating
 
 Replace `fh2.nro`. Keep `fh2.toml` if you changed it: a full extract of the zip replaces it. `game_root` and `overrides`
-stay as they are. The release notes say when you must make the shader library again.
+stay as they are. The release notes say when you must make the shader files again.
 
 Your saves are in `sdmc:/switch/fh2/fh2/`. Do not delete that folder. Make a copy of it before an update.
 
 ## Settings
+
+Press L + R + Minus in the game for the settings menu. It changes the resolution, the detail, the picture and an experimental
+weather, and it saves into `fh2.toml`.
 
 `fh2.toml` next to the program lists the settings and says what each one does. The program reads it at start. The settings
 that you probably want:
 
 | Setting | What it does |
 |---|---|
-| `nfsmw_renderizador` | `"nativo"` is the native renderer. Without this line the program uses the emulated GPU, at about 1 fps. |
+| `nfsmw_renderizador` | must be `"nativo"`, or the game shows no picture |
 | `user_language` | the language of the game: 1 English, 4 French, 5 Spanish, 9 Portuguese, 12 Russian and others |
-| `fh2_nativo_escala` | the resolution of the 3D scene in percent of 720p. The template uses 75. |
-| `present_effect` | how the picture is scaled: `"bilinear"`, `"cas"` (sharper) or `"fsr"` |
+| `fh1_dk_dr_min` | the lowest scale of the dynamic resolution. 1.0 is 720p. The template uses 0.9. |
+| `fh1_upscale` | how the picture is scaled: `"fsr_lite"`, `"fsr_full"`, `"sharpen"`, `"bilinear"` or `"nearest"` |
 | `fh2_mundo_objetos`, `_multidao`, `_reflexos`, `_grama`, `_sombras` | the detail of objects, crowd, reflections, grass and shadows. 1.0 is the Xbox 360. |
-| `fh2_nativo_profundidad_previa` | `false` leaves out a depth pass and saves time. Set `true` if something looks wrong. |
+| `fh2_opponent_reflections`, `fh2_motion_blur` | `true` turns on the reflections on the cars of the opponents and the motion blur |
 | `nfsmw_switch_gpu_mhz` | the GPU in handheld mode: 460 (default, a profile of the console's own system) or 0 for the system's choice |
 | `input_xbox_layout` | `true` maps the buttons by position, as on an Xbox pad |
 
@@ -107,51 +109,39 @@ Never attach game files or anything that is made from them.
 
 ## Performance
 
-**The table of places is from an overclocked console.** A clock tool set these clocks, in handheld mode:
+The target is 30 fps. Measured in handheld mode in one race with all opponents and clear weather:
 
-| Clock | Our tests | Normal in handheld mode |
+| Part of the race | Frame rate |
+|---|---|
+| Start | 28.3 to 30 fps |
+| Later | 30 fps |
+
+A clock tool set the clocks:
+
+| Clock | Our test | Normal in handheld mode |
 |---|---|---|
-| CPU | **1785 MHz** | 1020 MHz |
+| CPU | 1020 MHz | 1020 MHz |
 | Memory | **1600 MHz** | 1331.2 MHz |
 | GPU | 460.8 MHz | 307.2 or 460.8 MHz (a profile of the console's own system, which the program asks for) |
 
-With the CPU at 1020 MHz, the GPU at 460.8 MHz and the memory at 1600 MHz, a newer build drove a race at 28.3 fps on average
-(2026-12-26). A script drove the car, and the build used a profile of the game code (PGO). We did not measure the other
-places with these clocks.
+The build used a profile of the game code (PGO), less detail than on the Xbox 360 and the PCM sound banks. Without them the
+game is slower. [docs/deko3d.md](docs/deko3d.md#speed) lists the settings. We have no newer numbers for the other places.
 
-The target is 30 fps. Measured on 2026-12-23 with these clocks and the settings of the template:
+[docs/performance-history.md](docs/performance-history.md) has the steps and numbers of the older builds, which used Vulkan.
 
-| Place | Frame rate |
-|---|---|
-| Country roads | 28 to 30 fps |
-| Festival and camp | 22 to 26 fps |
-| Start of a race with all opponents | 23.9 to 24.8 fps |
-| The same race, later | 26 to 29.6 fps |
-
-With the detail and resolution of the Xbox 360 the festival gives about 19 to 22 fps.
-
-The CPU is the limit in heavy scenes: the thread that reads the game's GPU commands needs 37 to 39 ms per frame at the
-start of a race. The largest gains so far:
-
-- the native renderer in place of GPU emulation: 1.2 fps became 7 to 9 fps
-- vertex shaders with fixed formats and without unread outputs: 93 to 96 ms of GPU time became 50 to 54 ms
-- no global lock for short atomic sections of the game code: 14.9 fps became 17.6 fps at the festival
-- vertex and index caches that do not stay full: no more slowdown after some minutes of driving
-
-[docs/performance-history.md](docs/performance-history.md) has all steps and numbers.
-
-The program itself does not overclock by default. To get the clocks of our tests, use a clock tool such as sys-clk, or the
-clock settings in `fh2.toml`. We did not test the settings in `fh2.toml`. An overclock gives more heat and uses more battery.
+The program itself does not overclock by default. To get the clocks of our test, use a clock tool such as sys-clk, or the
+clock settings in `fh2.toml`. We did not test the settings in `fh2.toml`.
 
 ## Building from source
 
 [docs/switch.md](docs/switch.md) has the steps. In short: Linux with Clang 20, CMake, Ninja and Python. devkitPro with
-devkitA64 and libnx. The static NVK driver. Your own extracted disc in `assets/game_root`. The code generator writes the
+devkitA64, libnx and deko3d. Your own extracted disc in `assets/game_root`. The code generator writes the
 translated game code on your machine, and it stays there. Git ignores everything that is made from the game.
 
 ## Documents
 
 - [docs/switch.md](docs/switch.md): how to build and run the Switch version, and how to make a release
+- [docs/deko3d.md](docs/deko3d.md): the renderer, its state, the shader files, the settings menu and the weather
 - [docs/game-files.md](docs/game-files.md): the files on the SD card and the preparation tool
 - [docs/performance-history.md](docs/performance-history.md): what we did for speed, with the numbers
 - [docs/renderizador_nativo.md](docs/renderizador_nativo.md): the native renderer (Portuguese, from upstream)
@@ -170,10 +160,10 @@ translated game code on your machine, and it stays there. Git ignores everything
 - Tom Clay for the [ReXGlue SDK](https://github.com/rexglue/rexglue-sdk), built on [Xenia](https://xenia.jp)
 - [arcanite24](https://github.com/arcanite24/shiftglue-sdk) for the ShiftGlue SDK
 - hedge-dev for [XenosRecomp](https://github.com/hedge-dev/XenosRecomp)
-- [danfromtico](https://github.com/danfromtico/mesa-switch) for Mesa on the Switch, and the Mesa project for NVK
-- devkitPro for devkitA64, and switchbrew for libnx
-- [KazekiKitten](https://github.com/KazekiKitten/fh1-nx) and the FH1-nx contributors for FH1-nx: the deko3d renderer of this
-  branch and the model for these documents. [app/deko3d/README.md](app/deko3d/README.md) has the credits of that renderer.
+- devkitPro for devkitA64 and deko3d, and switchbrew for libnx
+- [KazekiKitten](https://github.com/KazekiKitten/fh1-nx) and the FH1-nx contributors for FH1-nx: the deko3d renderer, game
+  code, the settings menu and the model for these documents. [app/deko3d/README.md](app/deko3d/README.md) has the credits of
+  the renderer.
 
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists all projects and libraries with their licenses.
 

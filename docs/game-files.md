@@ -7,10 +7,11 @@ how to make them. This repository and its releases contain none of them. Never s
 
 | Path in `sdmc:/switch/fh2/` | What it is | Size | Needed |
 |---|---|---|---|
-| `fh2.nro` | the program | about 97 MB | yes |
-| `fh2.toml` | the settings | small | yes: without it the program uses the emulated GPU |
+| `fh2.nro` | the program | about 80 MB | yes |
+| `fh2.toml` | the settings | small | yes: without it the game shows no picture |
 | `game_root/` | the files of the disc (2988 files) | 7.3 GB | yes |
-| `fh2_shaders.nfsp` | the game's shaders, translated for the native renderer | 78 MB | yes, for the native renderer |
+| `fh2_shaders.nfsp` | the shader library: tells the program which shader the game loads | 78 MB | yes |
+| `fh2_shaders.nfsspv`, `deko3d_glsl.bin`, `shadercache_dksh.bin` | the game's shaders for deko3d ([deko3d.md](deko3d.md#shaders)) | | yes. The last one only saves time. |
 | `overrides/` | sound banks as PCM | 2.1 GB | no, but they save CPU time |
 
 The program makes these files itself:
@@ -34,8 +35,9 @@ The program looks for a folder `overrides` next to the NRO. A file in it replace
 
 ### The shader library
 
-The native renderer cannot use the Xbox 360 shaders directly. `tools/xenos/biblioteca.sh` translates them to SPIR-V and
-packs them. The library has 3729 shaders. Four shaders do not translate.
+The native renderer cannot use the Xbox 360 shaders directly. `tools/xenos/biblioteca.sh` extracts them, translates them to
+SPIR-V and packs them. The Switch program uses this library only to recognize the shaders, and it draws with the files for
+deko3d. The library has 3729 shaders. Four shaders do not translate.
 
 One more shader exists only while the game runs, because the game puts it together in memory
 (`v_7DF2D08F4E839FB6_54`). A Linux run with `--fh2_nativo_volcar_sueltos=FOLDER` writes it. Set `SUELTOS=FOLDER` for
@@ -59,7 +61,8 @@ sample and not the whole code.
 
 ## The preparation tool
 
-`tools/switch/prepare_game.py` makes everything in one step:
+`tools/switch/prepare_game.py` makes everything in one step, except the three shader files for deko3d. For those, run
+`tools/deko3d/shader_package.sh` after it ([deko3d.md](deko3d.md#shaders)).
 
 ```sh
 python3 tools/switch/prepare_game.py /path/to/ForzaHorizon2.iso /path/to/new-folder

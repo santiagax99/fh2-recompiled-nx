@@ -3,9 +3,9 @@
 Based on FH1-nx (https://github.com/KazekiKitten/fh1-nx), licensed under the GNU GPL v3. This is a modified version and not
 an official FH1-nx release. [app/deko3d/README.md](../app/deko3d/README.md) lists our changes, the credits and the licenses.
 
-**Work in progress.** This branch draws the game with deko3d, the low-level graphics library of devkitPro, and not with
-Vulkan. The NRO then has no Mesa driver. The code that reads the game's GPU commands stays the same. Only the Switch has this
-renderer.
+**Work in progress.** The Switch version draws the game with deko3d, the low-level graphics library of devkitPro. The first
+Switch builds used Vulkan. We do not make that form any more. The code that reads the game's GPU commands is the same as in
+the Linux and Android versions, which still use Vulkan.
 
 ## State
 
@@ -34,8 +34,8 @@ opponents and clear weather:
 These numbers need all of this:
 
 - a build with a PGO profile of the game code ([switch.md](switch.md) says how to record one)
-- the settings of the template of this branch, with less detail than on the Xbox 360, and also `fh2_audio_estereo = true`,
-  `fh2_audio_mezcla_hz = 32000`, `fh2_nativo_grabador = true` and `switch_read_ends_watch = true`
+- the settings of the [template](../config/switch/fh2.toml), with less detail than on the Xbox 360, and also
+  `fh2_audio_estereo = true`, `fh2_audio_mezcla_hz = 32000` and `switch_read_ends_watch = true`
 - the sound banks as PCM ([game-files.md](game-files.md))
 
 Without them the game is slower, and we did not measure how much. At the start of a race the three CPU cores are at 92 to
@@ -57,34 +57,29 @@ files.
   or rain in a race.
 - The mirrors show no rain. On a wet road there is a bright patch with a ragged edge under your car.
 
-If you made the shader files with the first commit of this branch (`28f89c1`), make them again from the stage `glsl`. The old
-files draw the background of the menus too small when the dynamic resolution is active.
-
 ## Build
 
-You need everything in [switch.md](switch.md), but not the Vulkan driver. deko3d is a part of devkitPro.
-
-```sh
-DEKO3D=1 SAIDA=$PWD/app/out/switch-dk JOBS=8 ./build_switch.sh
-```
-
-Use a folder of its own (`SAIDA`), because the two forms have different options. Without `DEKO3D=1` the script builds the
-Vulkan form as before.
+[switch.md](switch.md) has the steps.
 
 ## Shaders
 
-The renderer cannot use the shader library of the Vulkan form. It needs these files next to the NRO:
+The program needs these files next to the NRO:
 
-| File | Content |
-|---|---|
-| `deko3d_glsl.bin` | the game's shaders as GLSL |
-| `fh2_shaders.nfsspv` | the table that finds a shader |
-| `shadercache_dksh.bin` | compiled shaders. The console compiles what is not in this file, and that takes time while you play. |
+| File | Content | Made by |
+|---|---|---|
+| `fh2_shaders.nfsp` | tells the program which shader the game loads | `tools/switch/prepare_game.py` |
+| `fh2_shaders.nfsspv` | the table that finds a shader | `tools/deko3d/shader_package.sh` |
+| `deko3d_glsl.bin` | the game's shaders as GLSL | `tools/deko3d/shader_package.sh` |
+| `shadercache_dksh.bin` | compiled shaders. The console compiles what is not in this file, and that takes time while you play. | `tools/deko3d/shader_package.sh` |
 
 These files are made from the game. Do not share them.
 
-`tools/deko3d/shader_package.sh` makes them from the containers that `tools/xenos/biblioteca.sh` extracts. It is a script for
-developers: you must build its tools yourself. The head of the script lists its inputs:
+If you made the last three files with commit `28f89c1`, make them again from the stage `glsl`. The old files draw the
+background of the menus too small when the dynamic resolution is active.
+
+[game-files.md](game-files.md) describes `prepare_game.py`. Run it first: it leaves the extracted shader containers in
+`app/out/shaders_fh2/contenedores`. `shader_package.sh` makes the other three files from them. It is a script for developers:
+you must build its tools yourself. The head of the script lists its inputs:
 
 | Input | What it is |
 |---|---|
@@ -92,7 +87,7 @@ developers: you must build its tools yourself. The head of the script lists its 
 | `FH1NX` | the folder `tools/` of FH1-nx, commit `d4ba17e` |
 | `PRECOMPILE` | the program of `tools/dksh_precompile` in FH1-nx |
 | `CONTAINERS` | the extracted shader containers |
-| `OUT` | the output folder |
+| `OUT` | the output folder. The three files are in its folder `sd`. |
 
 The source for `xenosrecomp-src` is `tools/deko3d/xenosrecomp`, a modified copy of XenosRecomp. Its folder `thirdparty/` is not
 in this repository. Take it from `thirdparty/reblue-XenosRecomp/thirdparty` of FH1-nx, or from the repositories in

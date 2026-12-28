@@ -3,6 +3,8 @@
 This page tells how the speed of the Switch port came to where it is: what we measured, what we changed and what it gave.
 Steps that gave nothing are here too.
 
+**These builds drew with Vulkan.** The Switch version now draws with deko3d. Its numbers are in [deko3d.md](deko3d.md#speed).
+
 **The console was overclocked.** All numbers are from a console in handheld mode, unless a line says "Linux". A clock tool
 held the CPU at 1785 MHz (normal: 1020 MHz) and the memory at 1600 MHz (normal: 1331.2 MHz). The GPU ran at 460.8 MHz, a
 profile of the console's own system. We have no numbers for the normal clocks. The CPU is the limit in heavy scenes, so

@@ -1,40 +1,21 @@
 # Nintendo Switch: build, run, release
 
-The Switch version is one static NRO, made with devkitPro's devkitA64 (GCC) and libnx. Mesa's NVK, the Vulkan driver, is
-linked in. The Switch backend of the SDK (memory, threads, audio, input, window, NRO packaging) comes from
+The Switch version is one static NRO, made with devkitPro's devkitA64 (GCC) and libnx. It draws with deko3d
+([deko3d.md](deko3d.md)). The Switch backend of the SDK (memory, threads, audio, input, window, NRO packaging) comes from
 [nfsmw-nx](https://github.com/StevensND/nfsmw-nx).
 
 ## What you need
 
 - Linux with everything that [Building from source](../README.upstream.md#building-from-source) needs. The code generator
   runs on the PC, never in the Switch build. WSL2 can work too, but we did not test it.
-- devkitPro with devkitA64 and libnx, and the libraries that NVK links against:
+- devkitPro with devkitA64, libnx and deko3d, and two libraries:
 
   ```sh
-  sudo dkp-pacman -S switch-dev switch-zlib switch-libzstd switch-libexpat
+  sudo dkp-pacman -S switch-dev switch-zlib switch-libzstd
   ```
 
-- The static NVK driver. See [The Vulkan driver](#the-vulkan-driver).
 - RAM: GCC needs a few GB for each file of translated code. `JOBS` limits the number of files at a time. Upstream's advice
   is about 20 GB of RAM.
-
-### The Vulkan driver
-
-Nobody publishes a finished build, so you must make it. The build needs the folder that holds `lib/libvulkan.a`. The base
-is [danfromtico/mesa-switch](https://github.com/danfromtico/mesa-switch). Two recipes exist:
-
-- **The driver of our console tests:** commit `d4a00ea0ab3` (Mesa 26.2.3), with `mesa/mesa-switch-masseffect.patch` from
-  [masseffect-nx](https://github.com/nebadasSwifty/masseffect-nx) (commit `650e14e`) and then the four patches in
-  `tools/switch/mesa/`. `mesa/build_mesa_docker.sh` of masseffect-nx builds it, and `APPLY_ONLY=1` only applies its patch.
-- **The driver of the first Switch build:** commit `1a8c1a66d6f` with `mesa/mesa-switch-nfsmw.patch` from nfsmw-nx. The
-  document `docs/mesa.md` of nfsmw-nx explains the build. We did not test this driver.
-
-| Patch in `tools/switch/mesa/` | What it does |
-|---|---|
-| `mesa-switch-rust-target.patch` | sets the Rust target on an x86-64 Linux PC |
-| `mesa-switch-va-low.patch` | an option for emulators that reject high GPU addresses. Off by default. |
-| `mesa-switch-build-opt2.patch` | builds the driver with `-O2` |
-| `mesa-switch-zcull-load.patch` | an option (`nvk_zcull_load`) for ZCULL in passes that load their depth |
 
 ## Build
 
@@ -47,11 +28,11 @@ is [danfromtico/mesa-switch](https://github.com/danfromtico/mesa-switch). Two re
      has, because the NRO links all modules into one program.
 
    Then it runs eight steps that make the translated code faster. The head of each script says what it does. After an
-   update of this branch, build `rexglue` again and run `tools/codegen.sh` again, because the generator can change too.
+   update of this repository, build `rexglue` again and run `tools/codegen.sh` again, because the generator can change too.
 2. Build the NRO:
 
    ```sh
-   FH2_SWITCH_NVK_SDK=/path/to/nvk JOBS=8 ./build_switch.sh
+   JOBS=8 ./build_switch.sh
    ```
 
    It writes `app/out/switch/fh2.nro`. You can add these options:
@@ -72,7 +53,7 @@ repository. You must record your own:
    files in another checkout, and a profile from there does not fit:
 
    ```sh
-   SAIDA=$PWD/app/out/switch-pgo FH2_SWITCH_NVK_SDK=... ./build_switch.sh -DFH2_SWITCH_PGO=generar
+   SAIDA=$PWD/app/out/switch-pgo ./build_switch.sh -DFH2_SWITCH_PGO=generar
    ```
 
 2. Play it. It is slower, because it counts every branch. It writes its counters to `sdmc:/switch/fh2/pgo/` every 2 minutes
@@ -81,7 +62,7 @@ repository. You must record your own:
 3. Copy `sdmc:/switch/fh2/pgo/*.gcda` to `pgo/switch` (Git ignores it) and build with the profile:
 
    ```sh
-   SAIDA=$PWD/app/out/switch-pgo FH2_SWITCH_NVK_SDK=... ./build_switch.sh -DFH2_SWITCH_PGO=usar
+   SAIDA=$PWD/app/out/switch-pgo ./build_switch.sh -DFH2_SWITCH_PGO=usar
    ```
 
 ## Run
@@ -96,8 +77,8 @@ repository. You must record your own:
 
 ## Clocks
 
-All our console tests ran with an overclock from a clock tool: CPU 1785 MHz, memory 1600 MHz, GPU 460.8 MHz. We did not
-measure the normal clocks.
+The numbers in [deko3d.md](deko3d.md) are with the CPU at 1020 MHz, the GPU at 460.8 MHz and the memory at 1600 MHz. The
+older numbers in [performance-history.md](performance-history.md) are with the CPU at 1785 MHz.
 
 The program leaves the CPU and memory clocks to the system. In handheld mode it asks for the GPU profile of 460.8 MHz
 (`nfsmw_switch_gpu_mhz`), which is a profile of the console's own system.
@@ -126,7 +107,7 @@ and no converted sound.
    `sdmc:/switch/`. The version comes from the NRO. The tool stops if the NRO holds the path of your home folder. It prints the SHA-256 of the
    zip and the edition of the game in `assets/game_root`.
 5. Write the edition into the release notes, and say which editions somebody tested. See
-   [Editions](game-files.md#editions). Say also if players must make the shader library again: they must when `tools/xenos/` or the shader code in `app/src/nativo` changed.
+   [Editions](game-files.md#editions). Say also if players must make the shader library again: they must when `tools/xenos/`, `tools/deko3d/` or the shader code in `app/deko3d` changed.
 
 The NRO contains the game's program code in translated form, as the APK of upstream does. Decide if you want to publish that
 before you upload it.

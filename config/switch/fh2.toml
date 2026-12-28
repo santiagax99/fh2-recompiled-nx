@@ -2,36 +2,38 @@
 #
 # This file goes next to the program: sdmc:/switch/fh2/fh2.toml. The program reads it once, at start.
 # A line that starts with # is off, and the program then uses the default value.
-# The lines without a # are the configuration that we tested most on the console: 75 % resolution and less detail.
+# The lines without a # are the configuration that we tested most on the console, with less detail than on the Xbox 360.
 # "Not tested" means that nobody tried the setting on the console with this game.
+# The settings menu in the game (L + R + Minus) changes many of these lines.
 
 # ---- Renderer -------------------------------------------------------------------------------------------------------
 
-# "nativo": the native Vulkan renderer. It needs fh2_shaders.nfsp next to the program.
-# "xenos":  the emulated Xbox 360 GPU, the program's default. It ran at 1.2 fps on the console.
+# The native renderer. Keep this line: without it the game shows no picture. It needs four shader files next to the
+# program (docs/deko3d.md).
 nfsmw_renderizador = "nativo"
 
-# Resolution of the 3D scene, in percent of 1280x720. 12 to 100, default 100.
-fh2_nativo_escala = 75
+# The renderer lowers the resolution when the GPU is late. This is the lowest scale of 1280x720, 0.5 to 1.0.
+# The default is 0.75.
+fh1_dk_dr_min = 0.9
 
-# How the picture is scaled to the screen: "bilinear" (default), "cas" (sharper) or "fsr" (FSR 1.0).
-# FSR draws a light edge around clouds.
-present_effect = "cas"
+# How the picture is scaled to the screen: "fsr_lite", "fsr_full", "sharpen", "bilinear" or "nearest".
+fh1_upscale = "fsr_lite"
 
-# More sharpness for "cas". 0.0 (default) to 1.0.
-present_cas_additional_sharpness = 1.0
-
-# Smooth the jagged edges: "apagado" (off, default) or "fxaa". Not tested.
-# nfsmw_antialiasing = "fxaa"
-
-# MSAA of the 3D scene: 0 (off, default), 2 or 4. Not tested.
-# fh2_nativo_msaa = 2
+# Smooth the jagged edges: "off" (default), "fxaa" or "smaa". Not tested.
+# fh1_antialiasing = "smaa"
 
 # Anisotropic filter of the textures: 0 (default, as on the Xbox 360), 2, 4, 8 or 16. Not tested.
-# nfsmw_nativo_anisotropico = 4
+# fh1_nativo_anisotropico = 4
 
-# Resolution of the shadow maps in percent. 0 (no shadows) to 100 (default). Not tested.
-# nfsmw_nativo_sombras_escala = 64
+# Reflections on the cars of the opponents. true is the default. They reflect a sky that is too bright.
+fh2_opponent_reflections = false
+
+# The motion blur of the game. Off by default. In the cockpit view it also smears the cabin and the mirrors.
+# fh2_motion_blur = true
+
+# Weather: "off" (default), "overcast", "rain", "storm", "snow", "blizzard", "changing" or "winter".
+# Experimental: only "overcast" and "rain" are tested. It changes the look and the sound, not the grip.
+# fh2_weather = "rain"
 
 # ---- Detail of the world ----------------------------------------------------------------------------------------------
 # 1.0 is the distance of the Xbox 360 and the default. More detail costs speed.
@@ -53,14 +55,6 @@ fh2_mundo_sombras = 0.5
 
 # ---- Speed ------------------------------------------------------------------------------------------------------------
 
-# The depth-only pass that the game draws before the scene. true is the program's default.
-# false saves about 2 ms of CPU and 2 ms of GPU time in each frame. The daylight pictures show no difference.
-# Night, rain and smoke are not checked. If something looks wrong there, set true.
-fh2_nativo_profundidad_previa = false
-
-# Send the work to the GPU in parts, every N draws. 0 is off. The program's default is 250.
-fh2_nativo_envio_parcial = 0
-
 # GPU clock in handheld mode: 460 (default), 384, or 0 (leave the clock of the system).
 # 460.8 MHz is a profile of the console's own system, not an overclock.
 # nfsmw_switch_gpu_mhz = 460
@@ -71,42 +65,17 @@ fh2_nativo_envio_parcial = 0
 # The same, but only while the console is docked.
 # fh2_switch_boost_docked_only = true
 # Other clocks in MHz. 0 (default) leaves the choice to fh2_switch_boost or to the system.
-# These three values are the clocks of all our tests: the CPU and the memory are overclocked, the GPU is not.
-# We set them with a clock tool of the console. These lines are not tested. Turn on all three together.
+# These three values are the clocks of our newest tests. We set them with a clock tool of the console, and these lines
+# are not tested. Turn on all three together.
 # The program takes the next clock at or below the number, so 461 gives 460.8 MHz and 460 would give 384 MHz.
-# fh2_switch_cpu_mhz = 1785
+# fh2_switch_cpu_mhz = 1020
 # fh2_switch_gpu_mhz = 461
 # fh2_switch_mem_mhz = 1600
 # Set these clocks also while sys-clk or Horizon OC runs.
 # fh2_switch_clock_force = true
 
-# Size of the vertex cache in MB, 8 to 192. 0 (default) is automatic: 192 on the Switch.
-# fh2_nativo_cache_vertices_mb = 0
-
 # Faces of the reflection cube that are drawn again in each frame, 1 to 6 (default). Fewer faces are less work.
-# With 2 faces the reflections at the edge of your car flicker.
 fh2_reflexo_faces = 3
-
-# ---- Only for the deko3d form -----------------------------------------------------------------------------------------
-# The settings menu in the game (L + R + Minus) changes most of these.
-
-# The renderer lowers the resolution when the GPU is late. This is the lowest scale, 0.5 to 1.0. The default is 0.75.
-fh1_dk_dr_min = 0.9
-
-# How the picture is scaled to the screen: "fsr_lite", "fsr_full", "sharpen", "bilinear" or "nearest".
-fh1_upscale = "fsr_lite"
-
-# Weather: "off" (default), "overcast", "rain", "storm", "snow", "blizzard", "changing" or "winter".
-# Experimental: only "overcast" and "rain" are tested. It changes the look and the sound, not the grip.
-# fh2_weather = "rain"
-
-# ---- Picture ----------------------------------------------------------------------------------------------------------
-
-# Reflections on the cars of the opponents. true is the default. They reflect a sky that is too bright.
-fh2_opponent_reflections = false
-
-# The motion blur of the game. Off by default. In the cockpit view it also smears the cabin and the mirrors.
-# fh2_motion_blur = true
 
 # ---- Game -------------------------------------------------------------------------------------------------------------
 
@@ -162,9 +131,6 @@ user_language = 1
 # nfsmw_switch_saltynx = true
 
 # ---- Experiments ------------------------------------------------------------------------------------------------------
-
-# A separate thread records the Vulkan commands. It gave no more fps on the console. Off by default.
-# fh2_nativo_grabador = true
 
 # The first read of a memory page that the renderer watches ends the watch. The game thread then uses about 49 % of a CPU
 # core and not 60 % (measured at the normal CPU clock). It gave no more fps in a race on the console. Off by default.
