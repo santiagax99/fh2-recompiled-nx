@@ -24,6 +24,7 @@
 REX_EXTERN(__imp__sub_83042518);
 REX_EXTERN(__imp__sub_83078A18);
 REX_EXTERN(__imp__sub_83088630);
+REX_EXTERN(__imp__sub_83190920);
 
 REXCVAR_DEFINE_BOOL(fh2_audio_estereo, false, "FH2",
                     "Make the game's audio library mix in stereo instead of 5.1: less work for the mixer thread. "
@@ -101,6 +102,17 @@ REX_HOOK_RAW(sub_83042518) {
   }
   __imp__sub_83042518(ctx, base);
   Informar("after init", base, sistema);
+}
+
+// XAudio2's CreateMasteringVoice (r5 = input channels, r6 = rate), from the library's output init (sub_830E8218) through
+// the engine's virtual table only. The movies play their 5.1 sound on this same voice. With two channels XAudio2 folds
+// them inside the game, and our output stage then scales the result again: 8 to 9 dB below the 5.1 mode (sound dumps of
+// the T10 movie on the console, 2026-12-28). With six channels the movies arrive as in the 5.1 mode, at the same level in
+// each channel, and the library's stereo stays on the two front channels.
+REX_HOOK_RAW(sub_83190920) {
+  if (g_estereo.load(std::memory_order_relaxed) && ctx.r5.u32 == kEstereo) ctx.r5.u64 = 6;
+  REXLOG_INFO("[fh2 audio] mastering voice: {} channels, {} Hz", ctx.r5.u32, ctx.r6.u32);
+  __imp__sub_83190920(ctx, base);
 }
 
 // The library's level matrix builder: it turns the eight speaker levels of a channel (f1 to f8) into the matrix

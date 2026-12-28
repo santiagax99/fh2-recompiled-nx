@@ -3,6 +3,11 @@
 Changes for players and developers, newest first. "Tested on the console" means that a person played with the change on a
 Switch. The other changes are only tested on Linux.
 
+## Unreleased
+
+- The films and the music of the start screen are as loud with `fh2_audio_estereo = true` as in the 5.1 mode. Before, the
+  sound of the films was 8 to 9 dB too quiet. Tested on the console.
+
 ## 0.1.1 (2026-12-28)
 
 - The game starts in the system language of the console, or in US English when the game does not have that language. The
