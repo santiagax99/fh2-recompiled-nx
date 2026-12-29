@@ -7,6 +7,9 @@ Switch. The other changes are only tested on Linux.
 
 - The films and the music of the start screen are as loud with `fh2_audio_estereo = true` as in the 5.1 mode. Before, the
   sound of the films was 8 to 9 dB too quiet (#1). Tested on the console.
+- Fewer flashes of a single frame (#1). The renderer drew old copies of small vertex data that the game had written again.
+  It now checks this data in every frame. In a pause in a town on the console, the old rule gave 3 flashes and the new
+  rule gave none.
 
 ## 0.1.1 (2026-12-28)
 

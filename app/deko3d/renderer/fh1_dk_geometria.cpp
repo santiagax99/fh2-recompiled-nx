@@ -364,7 +364,7 @@ AlmacenGeometria::Resultado AlmacenGeometria::Consultar(uint64_t clave, const ui
   }
   // HUD/UI-target draws are verified whole every frame: the sampling/trust shortcuts could return the previous
   // frame's geometry for up to 64 frames. Ranges that mutate keep their own full-hash/no-sampling backoff.
-  const bool exacto_rango = exacto;
+  const bool exacto_rango = exacto || Vigilada(bytes, modo);
   e.fotograma = fotograma_;
   if (nueva) {
     e.datos = direccion;

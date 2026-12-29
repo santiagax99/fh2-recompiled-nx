@@ -117,6 +117,12 @@ class AlmacenGeometria {
   static inline uint64_t ClaveDe(const uint8_t* datos, uint32_t bytes, uint64_t modo) {
     return Clave(uint64_t(reinterpret_cast<uintptr_t>(datos)), bytes, modo);
   }
+  // Ranges that are hashed whole every frame, never trusted or sampled. FH2 writes small vertex data and the instances of
+  // repeated objects again in place; a trusted copy of them is drawn for a frame or more as a flash.
+  // shortcut: larger ranges are still trusted, raise the limits if one of them flashes.
+  static constexpr bool Vigilada(uint32_t bytes, uint64_t modo) {
+    return bytes <= (modo == uint64_t(1) << 62 ? 16384u : 1024u);
+  }
 
   // fh1_dk_geometria_anticipar: what Consultar(datos, bytes, modo) reads first, asked for ahead so the misses overlap the
   // draw's other work (they were most of its time on the console, 2026-11-03). Results do not change. Slot: the cache
@@ -176,7 +182,7 @@ class AlmacenGeometria {
           ++estadisticas_.volatiles;
           return {};
         }
-        if (e.tam && !exacto && fotograma_ <= e.confiar_hasta) {
+        if (e.tam && !exacto && !Vigilada(bytes, modo) && fotograma_ <= e.confiar_hasta) {
           ++estadisticas_.consultas;
           e.fotograma = fotograma_;
           e.epoca = epoca_;
