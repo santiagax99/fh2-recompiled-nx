@@ -2603,7 +2603,9 @@ bool RenderDk::CrearImagen(ImagenDk& imagen, DkImageType tipo, DkImageFormat for
   }
   DkImageLayoutMaker m;
   dkImageLayoutMakerDefaults(&m, nucleo_.dispositivo());
-  m.type = tipo;
+  // A cubemap is kept as an array of 6 (the same layout): for a 2D view of one face, deko3d's descriptor moves the
+  // address to the layer only in array images, so in a cubemap image every face was sampled as face 0.
+  m.type = tipo == DkImageType_Cubemap ? DkImageType_2DArray : tipo;
   m.flags = flags;
   m.format = formato;
   m.dimensions[0] = ancho;

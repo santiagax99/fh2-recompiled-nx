@@ -10,6 +10,9 @@ Switch. The other changes are only tested on Linux.
 - Fewer flashes of a single frame (#1). The renderer drew old copies of small vertex data that the game had written again.
   It now checks this data in every frame. In a pause in a town on the console, the old rule gave 3 flashes and the new
   rule gave none.
+- The reflections on the cars use the correct side of the reflection cube at every detail level (#2). Before, the smaller
+  levels of all six sides held the picture of one side. After the hood camera, the game also redraws all six sides at once
+  again with `fh2_reflexo_faces` below 6. In photo mode on the console, the ragged patches on the hood and the roof are gone.
 
 ## 0.1.1 (2026-12-28)
 
