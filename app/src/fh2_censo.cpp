@@ -1929,13 +1929,7 @@ REX_HOOK_RAW(sub_82409C48) {
   }
   __imp__sub_82409C48(ctx, base);
 }
-REX_EXTERN(__imp__sub_82409D08);
-REX_HOOK_RAW(sub_82409D08) {
-  if (REXCVAR_GET(fh2_censo)) {
-    Count(162, ctx, base);
-  }
-  __imp__sub_82409D08(ctx, base);
-}
+// sub_82409D08 (162) is not counted: fh2_desempenho.cpp hooks it.
 REX_EXTERN(__imp__sub_8240A150);
 REX_HOOK_RAW(sub_8240A150) {
   if (REXCVAR_GET(fh2_censo)) {

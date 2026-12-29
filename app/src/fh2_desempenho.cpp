@@ -397,6 +397,10 @@ REX_HOOK_RAW(sub_82482390) {
 // With fh2_reflexo_faces at 1-5 the value read by sub_82409D08 (told apart by the return address) is capped so that
 // it gives that many faces: the cube is still fully redrawn, over 6 / faces frames. The forced cases and the other
 // readers of the value (which only compare it with 0) are left as they are.
+//
+// The camera modes with 1 face (the hood) draw only the sky into the cube. When the game leaves them it redraws the six
+// faces at once, and photo mode then stops redrawing them: with the cap, the other faces kept the sky without the world.
+// So the first readings after a forced 1 are not capped.
 REXCVAR_DEFINE_INT32(fh2_reflexo_faces, 6, "FH2",
                      "Faces of the car reflection cube redrawn per frame, 1-6 (6: the game's own, all of them every "
                      "frame; app/src/fh2_desempenho.cpp)");
@@ -409,8 +413,13 @@ REXCVAR_DEFINE_INT32(fh2_reflexo_alternar_s, 0, "FH2",
                      "many seconds (0: off)");
 
 REX_EXTERN(__imp__sub_824041C8);
+REX_EXTERN(__imp__sub_82409D08);
 
 namespace {
+
+// Readings still not capped: 4 callers a frame, so two frames.
+constexpr int kFullCubeReadings = 8;
+std::atomic<int> full_cube_readings{kFullCubeReadings};
 
 // Return address of the call to sub_824041C8 in sub_82409D08 (the faces per frame).
 constexpr uint32_t kReflectionFacesReturn = 0x82409DE0;
@@ -447,6 +456,10 @@ REX_HOOK_RAW(sub_824041C8) {
   if (faces < 1 || faces >= 6) {
     return;
   }
+  if (full_cube_readings.load(std::memory_order_relaxed) > 0) {
+    full_cube_readings.fetch_sub(1, std::memory_order_relaxed);
+    return;
+  }
   // fctiwz truncates: half a face of margin keeps faces * 6 / 6 from landing just under the integer.
   const double limit = (faces + 0.5) / 6.0;
   if (ctx.f1.f64 > limit) {
@@ -456,6 +469,14 @@ REX_HOOK_RAW(sub_824041C8) {
                   faces);
     }
     ctx.f1.f64 = limit;
+  }
+}
+
+REX_HOOK_RAW(sub_82409D08) {
+  __imp__sub_82409D08(ctx, base);
+  // 1 is the forced case, unless the cap itself is 1.
+  if (ctx.r3.u32 == 1 && REXCVAR_GET(fh2_reflexo_faces) != 1) {
+    full_cube_readings.store(kFullCubeReadings, std::memory_order_relaxed);
   }
 }
 

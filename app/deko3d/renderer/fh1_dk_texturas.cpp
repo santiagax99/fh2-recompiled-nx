@@ -329,6 +329,9 @@ uint32_t RenderDk::VistaDe(const ImagenDk& imagen, uint32_t swizzle_guest, uint1
   }
   DkImageView v;
   dkImageViewDefaults(&v, &imagen.imagen);
+  if (imagen.tipo == DkImageType_Cubemap) {
+    v.type = DkImageType_Cubemap;  // its image is an array (CrearImagen)
+  }
   Swizzle(swizzle_guest, swizzle_host, v.swizzle);
   if (imagen.profundidad) {
     v.dsSource = DkDsSource_Depth;
@@ -427,6 +430,7 @@ bool RenderDk::CrearVacias() {
     const DkCopyBuf origen = {s.gpu, 4, 4};
     const DkImageRect rect = {0, 0, 0, 1, 1, i == 2 ? 6u : 1u};
     dkCmdBufCopyBufferToImage(nucleo_.ComandosPrevios(), &origen, &vista, &rect, 0);
+    vista.type = kTipos[i];
     EscribirDescriptorImagen(i, vista);
   }
   // Slot 3: 1x1 white (1.0) 2D texture for depth-only EDRAM formats (k_24_8 / k_24_8_FLOAT) sampled before their
