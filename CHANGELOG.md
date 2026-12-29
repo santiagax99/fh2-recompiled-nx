@@ -3,7 +3,9 @@
 Changes for players and developers, newest first. "Tested on the console" means that a person played with the change on a
 Switch. The other changes are only tested on Linux.
 
-## Unreleased
+## 0.1.2 (2026-12-29)
+
+To update from 0.1.0 or 0.1.1, replace only `fh2.nro`. The shader files are the same, and there are no new settings.
 
 - The films and the music of the start screen are as loud with `fh2_audio_estereo = true` as in the 5.1 mode. Before, the
   sound of the films was 8 to 9 dB too quiet (#1). Tested on the console.

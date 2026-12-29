@@ -76,10 +76,13 @@ sdmc:/switch/fh2/
 
 ### Updating
 
-Replace `fh2.nro` and the two shader files. Keep `fh2.toml` if you changed it: a full extract of the zip replaces it.
-`game_root` and `overrides` stay as they are. You can delete `fh2_shaders.nfsp` and `fh2_shaders.nfsspv` from older builds.
+1. Close the game.
+2. Make a copy of your saves, the folder `sdmc:/switch/fh2/fh2/`. Do not delete that folder.
+3. Copy `fh2.nro` and the two shader files from the new zip into `sdmc:/switch/fh2/` and replace the old ones. From 0.1.0 or
+   0.1.1 to 0.1.2 you need only `fh2.nro`.
 
-Your saves are in `sdmc:/switch/fh2/fh2/`. Do not delete that folder. Make a copy of it before an update.
+Keep `fh2.toml` if you changed it: a full extract of the zip replaces it. `game_root` and `overrides` stay as they are, so you
+do not need the installer page again. You can delete `fh2_shaders.nfsp` and `fh2_shaders.nfsspv` from older builds.
 
 ## Settings
 
