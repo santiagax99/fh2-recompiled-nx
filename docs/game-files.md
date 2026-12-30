@@ -39,8 +39,7 @@ The program looks for a folder `overrides` next to the NRO. A file in it replace
 ### Lighting mod
 
 FH2 Xbox One Lighting by [u/Miatazy](https://www.reddit.com/user/Miatazy/) changes the sun, the sky, the fog, the exposure
-and the post-processing. The renderer stays the one of the Xbox 360 version. The mod belongs to its creator and has no
-stated licence, so the license of this project does not cover it.
+and the post-processing. The renderer stays the one of the Xbox 360 version.
 
 The mod is five XML files in the folder [`mods/xbox_one_lighting/Anthem`](../mods/xbox_one_lighting/Anthem) of this
 repository: `TrackSettings.xml`, and in `Ribbon_00` the files `TimeOfDay.xml`, `TimeOfDayA.xml`, `TimeOfDayB.xml` and
