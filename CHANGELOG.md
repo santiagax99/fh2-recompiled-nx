@@ -3,6 +3,11 @@
 Changes for players and developers, newest first. "Tested on the console" means that a person played with the change on a
 Switch. The other changes are only tested on Linux.
 
+## Unreleased
+
+- The repository has the Xbox One lighting mod by u/Miatazy in `mods/xbox_one_lighting` (#4).
+  [docs/game-files.md](docs/game-files.md#lighting-mod) says how to use it. The program did not change.
+
 ## 0.1.2 (2026-12-29)
 
 To update from 0.1.0 or 0.1.1, replace only `fh2.nro`. The shader files are the same, and there are no new settings.

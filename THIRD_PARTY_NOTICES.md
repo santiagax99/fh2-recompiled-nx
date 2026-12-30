@@ -97,3 +97,10 @@ This project uses these files of the SDK's third-party tree in a modified form; 
 The rest of FFmpeg and libmspack is the unmodified upstream source at the commits pinned by ReXGlue SDK v0.10.0.
 Everything needed to rebuild and relink the application with a modified version of either library is in this
 repository and its build instructions.
+
+## Community mods
+
+- **FH2 Xbox One Lighting** by [u/Miatazy](https://www.reddit.com/user/Miatazy/), in `mods/xbox_one_lighting`: five settings
+  files (XML), changed versions of files of the game. They are unchanged copies from
+  [FH2 Recompiled](https://github.com/Gabrick75/fh2-recompiled), commit `8a7af7f`. The mod belongs to its creator. It states
+  no licence, so the license of this project does not cover it.

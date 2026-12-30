@@ -1,7 +1,8 @@
 # Game files on the SD card
 
 The program needs files that are made from your own copy of the game. This page says which files, how big they are, and
-how to make them. This repository and its releases contain none of them. Never share them.
+how to make them. This repository and its releases contain none of them. Never share them. The [lighting mod](#lighting-mod)
+is optional, and its files are in this repository.
 
 ## What the console needs
 
@@ -12,7 +13,7 @@ how to make them. This repository and its releases contain none of them. Never s
 | `game_root/` | the files of the disc (2988 files) | 7.3 GB | yes |
 | `deko3d_glsl.bin` | the game's shaders, translated for deko3d ([deko3d.md](deko3d.md#shaders)) | 4 MB | yes |
 | `shadercache_dksh.bin` | the same shaders, compiled | 45 MB | no, but it saves time while you play |
-| `overrides/` | sound banks as PCM | 2.1 GB | no |
+| `overrides/` | files that replace files of the game: the sound banks as PCM, or a mod such as the [lighting mod](#lighting-mod) | 2.1 GB for the sound banks | no |
 
 The program makes these files itself:
 
@@ -33,7 +34,38 @@ decodes that while you drive. On the console the decoder thread took about 5 % o
 needs no decoder. The other banks (radio music and most voices) are MPEG and stay as they are.
 
 The program looks for a folder `overrides` next to the NRO. A file in it replaces the file with the same path in
-`game_root`. The setting `game_data_overrides` can name another folder.
+`game_root`. The setting `game_data_overrides` in `fh2.toml` can name another folder. On the Switch that setting works only
+when there is no folder `overrides` next to the NRO.
+
+### Lighting mod
+
+FH2 Xbox One Lighting by [u/Miatazy](https://www.reddit.com/user/Miatazy/) changes the sun, the sky, the fog, the exposure
+and the post-processing. The renderer stays the one of the Xbox 360 version.
+
+The mod is five XML files in the folder [`mods/xbox_one_lighting/Anthem`](../mods/xbox_one_lighting/Anthem) of this
+repository: `TrackSettings.xml`, and in `Ribbon_00` the files `TimeOfDay.xml`, `TimeOfDayA.xml`, `TimeOfDayB.xml` and
+`PostProcessingZones_Safe.xml`. They are unchanged copies from
+[FH2 Recompiled](https://github.com/Gabrick75/fh2-recompiled). The zip of a release does not have them.
+
+To install it:
+
+1. Close the game.
+2. Download this repository (Code, then Download ZIP) and take the folder `mods/xbox_one_lighting/Anthem` from it.
+3. Put `Anthem` in `sdmc:/switch/fh2/overrides/media/tracks/`. If you have no `overrides` folder and `game_data_overrides` is
+   set in `fh2.toml`, use `media/tracks/` in the folder of that setting instead. If an `Anthem` folder is already there, make
+   a copy of it first.
+4. Start the game. The log then has the line `Runtime::SetupVfs: 5 arquivo(s) do jogo substituido(s)`. The number is higher
+   when the folder holds other replacement files too.
+
+To remove the mod, close the game and delete that `Anthem` folder. If you made a copy, put it back. The files in
+`game_root` do not change.
+
+The `fh2_mundo_*` settings still apply on top of the mod. For example, shadows reach 85 m with the mod and 202 m without it.
+With `fh2_mundo_sombras = 0.5` they reach about 42 m with the mod.
+
+I tested the mod with version 0.1.2 on the console, at one place in daylight. The game ran at 30 fps with an overclock (CPU
+1785 MHz, GPU 768 MHz, memory 1600 MHz). The paint of the car had thin stripes that I saw only with the mod. Stock clocks,
+night and races are not tested.
 
 ### The shader library
 
