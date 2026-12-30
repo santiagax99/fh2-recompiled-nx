@@ -45,15 +45,18 @@ and the post-processing. The renderer stays the one of the Xbox 360 version.
 The mod is five XML files in the folder [`mods/xbox_one_lighting/Anthem`](../mods/xbox_one_lighting/Anthem) of this
 repository: `TrackSettings.xml`, and in `Ribbon_00` the files `TimeOfDay.xml`, `TimeOfDayA.xml`, `TimeOfDayB.xml` and
 `PostProcessingZones_Safe.xml`. They are unchanged copies from
-[FH2 Recompiled](https://github.com/Gabrick75/fh2-recompiled). The zip of a release does not have them.
+[FH2 Recompiled](https://github.com/Gabrick75/fh2-recompiled). The zip of the program does not have them. Release 0.1.2 has
+the mod as a separate zip,
+[fh2-xbox-one-lighting-mod.zip](https://github.com/santiagax99/fh2-recompiled-nx/releases/download/nx-v0.1.2/fh2-xbox-one-lighting-mod.zip).
 
 To install it:
 
 1. Close the game.
-2. Download this repository (Code, then Download ZIP) and take the folder `mods/xbox_one_lighting/Anthem` from it.
-3. Put `Anthem` in `sdmc:/switch/fh2/overrides/media/tracks/`. If you have no `overrides` folder and `game_data_overrides` is
-   set in `fh2.toml`, use `media/tracks/` in the folder of that setting instead. If an `Anthem` folder is already there, make
-   a copy of it first.
+2. If the folder `sdmc:/switch/fh2/overrides/media/tracks/Anthem` is already there, make a copy of it.
+3. Extract `fh2-xbox-one-lighting-mod.zip` into `sdmc:/switch/`. If you have no `overrides` folder and `game_data_overrides`
+   is set in `fh2.toml`, do not extract it there, because a new `overrides` folder turns that setting off. Put the folder
+   `Anthem` from the zip in `media/tracks/` in the folder of that setting instead. If an `Anthem` folder is already there,
+   make a copy of it first.
 4. Start the game. The log then has the line `Runtime::SetupVfs: 5 arquivo(s) do jogo substituido(s)`. The number is higher
    when the folder holds other replacement files too.
 
