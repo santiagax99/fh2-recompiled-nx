@@ -71,8 +71,10 @@ sdmc:/switch/fh2/
   deko3d_glsl.bin      the shaders for deko3d
   shadercache_dksh.bin compiled shaders (optional, saves time while you play)
   game_root/           your game files
-  overrides/           the sound banks as PCM (optional)
+  overrides/           files that replace files of the game (optional)
 ```
+
+`overrides` can hold the sound banks as PCM or a mod, such as the [lighting mod](docs/game-files.md#lighting-mod).
 
 ### Updating
 
