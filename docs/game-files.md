@@ -34,7 +34,8 @@ decodes that while you drive. On the console the decoder thread took about 5 % o
 needs no decoder. The other banks (radio music and most voices) are MPEG and stay as they are.
 
 The program looks for a folder `overrides` next to the NRO. A file in it replaces the file with the same path in
-`game_root`. The setting `game_data_overrides` can name another folder.
+`game_root`. The setting `game_data_overrides` in `fh2.toml` can name another folder. On the Switch that setting works only
+when there is no folder `overrides` next to the NRO.
 
 ### Lighting mod
 
@@ -50,12 +51,14 @@ To install it:
 
 1. Close the game.
 2. Download this repository (Code, then Download ZIP) and take the folder `mods/xbox_one_lighting/Anthem` from it.
-3. Put `Anthem` in `sdmc:/switch/fh2/overrides/media/tracks/`. If `game_data_overrides` is set in `fh2.toml`, use `media/tracks/`
-   in that folder instead. If an `Anthem` folder is already there, make a copy of it first.
+3. Put `Anthem` in `sdmc:/switch/fh2/overrides/media/tracks/`. If you have no `overrides` folder and `game_data_overrides` is
+   set in `fh2.toml`, use `media/tracks/` in the folder of that setting instead. If an `Anthem` folder is already there, make
+   a copy of it first.
 4. Start the game. The log then has the line `Runtime::SetupVfs: 5 arquivo(s) do jogo substituido(s)`. The number is higher
    when the folder holds other replacement files too.
 
-To remove the mod, close the game and delete that `Anthem` folder. If you made a copy, put it back. The files in `game_root` do not change.
+To remove the mod, close the game and delete that `Anthem` folder. If you made a copy, put it back. The files in
+`game_root` do not change.
 
 The `fh2_mundo_*` settings still apply on top of the mod. For example, shadows reach 85 m with the mod and 202 m without it.
 With `fh2_mundo_sombras = 0.5` they reach about 42 m with the mod.
