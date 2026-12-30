@@ -184,7 +184,8 @@ translated game code on your machine, and it stays there. Git ignores everything
 Forza, Forza Horizon, Xbox and Xbox 360 are trademarks of the Microsoft group of companies. Nintendo Switch is a trademark
 of Nintendo. This project is not affiliated with Microsoft, Playground Games, Turn 10 Studios or Nintendo.
 
-You need your own copy of the game. This repository contains no game files and no code generated from the game. A built
+You need your own copy of the game. This repository contains no original game files and no code generated from the game.
+The settings files of the [lighting mod](docs/game-files.md#lighting-mod) are changed versions of files of the game. A built
 program contains the game's program code, translated and compiled. It contains no data files, pictures, sound, video or
 shaders of the game, and it does nothing without the files of your own copy.
 

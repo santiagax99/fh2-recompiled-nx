@@ -1,7 +1,8 @@
 # Game files on the SD card
 
 The program needs files that are made from your own copy of the game. This page says which files, how big they are, and
-how to make them. This repository and its releases contain none of them. Never share them.
+how to make them. This repository and its releases contain none of them. Never share them. The [lighting mod](#lighting-mod)
+is optional, and its files are in this repository.
 
 ## What the console needs
 
@@ -38,18 +39,19 @@ The program looks for a folder `overrides` next to the NRO. A file in it replace
 ### Lighting mod
 
 FH2 Xbox One Lighting by [u/Miatazy](https://www.reddit.com/user/Miatazy/) changes the sun, the sky, the fog, the exposure
-and the post-processing. The renderer stays the one of the Xbox 360 version. The mod is not part of this project and does
-not come with the program. It has no stated licence.
+and the post-processing. The renderer stays the one of the Xbox 360 version. The mod belongs to its creator and has no
+stated licence, so the license of this project does not cover it.
 
-The mod is five XML files in a folder `Anthem`: `TrackSettings.xml`, and in `Ribbon_00` the files `TimeOfDay.xml`,
-`TimeOfDayA.xml`, `TimeOfDayB.xml` and `PostProcessingZones_Safe.xml`.
+The mod is five XML files in the folder [`mods/xbox_one_lighting/Anthem`](../mods/xbox_one_lighting/Anthem) of this
+repository: `TrackSettings.xml`, and in `Ribbon_00` the files `TimeOfDay.xml`, `TimeOfDayA.xml`, `TimeOfDayB.xml` and
+`PostProcessingZones_Safe.xml`. They are unchanged copies from
+[FH2 Recompiled](https://github.com/Gabrick75/fh2-recompiled). The zip of a release does not have them.
 
 To install it:
 
 1. Close the game.
-2. Get the folder `Anthem` from the
-   [Android version of FH2 Recompiled](https://github.com/Gabrick75/fh2-recompiled/tree/main/android/app/src/main/assets/xbox_one_lighting).
-3. Put it in `sdmc:/switch/fh2/overrides/media/tracks/`. If `game_data_overrides` is set in `fh2.toml`, use `media/tracks/`
+2. Download this repository (Code, then Download ZIP) and take the folder `mods/xbox_one_lighting/Anthem` from it.
+3. Put `Anthem` in `sdmc:/switch/fh2/overrides/media/tracks/`. If `game_data_overrides` is set in `fh2.toml`, use `media/tracks/`
    in that folder instead.
 4. Start the game. The log then has the line `Runtime::SetupVfs: 5 arquivo(s) do jogo substituido(s)`. The number is higher
    when the folder holds other replacement files too.

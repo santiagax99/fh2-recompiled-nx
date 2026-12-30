@@ -5,8 +5,8 @@ Switch. The other changes are only tested on Linux.
 
 ## Unreleased
 
-- Documents only: how to use the Xbox One lighting mod by u/Miatazy ([docs/game-files.md](docs/game-files.md#lighting-mod),
-  #4). The program did not change.
+- The repository has the Xbox One lighting mod by u/Miatazy in `mods/xbox_one_lighting` (#4).
+  [docs/game-files.md](docs/game-files.md#lighting-mod) says how to use it. The program did not change.
 
 ## 0.1.2 (2026-12-29)
 
